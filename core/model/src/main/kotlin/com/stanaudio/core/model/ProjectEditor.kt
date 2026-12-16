@@ -41,6 +41,34 @@ object ProjectEditor {
         return project.copy(tracks = tracks)
     }
 
+    /** FR-T2: removes a track with its clips. The last remaining track cannot be removed. */
+    fun deleteTrack(project: Project, trackId: String): Project {
+        if (project.tracks.none { it.id == trackId }) throw EditException("unknown track $trackId")
+        if (project.tracks.size <= 1) throw EditException("a project needs at least one track")
+        return project.copy(tracks = project.tracks.filterNot { it.id == trackId })
+    }
+
+    /** FR-T3. Blank names are ignored. */
+    fun renameTrack(project: Project, trackId: String, name: String): Project {
+        val clean = name.trim().take(MAX_NAME_LENGTH)
+        if (clean.isEmpty()) return project
+        return updateTrack(project, trackId) { it.copy(name = clean) }
+    }
+
+    /** FR-P3. Blank names are ignored. */
+    fun renameProject(project: Project, name: String): Project {
+        val clean = name.trim().take(MAX_NAME_LENGTH)
+        return if (clean.isEmpty()) project else project.copy(name = clean)
+    }
+
+    /** Removes asset entries no clip uses (their files are deleted by ProjectStore.collectGarbage). */
+    fun pruneUnusedAssets(project: Project): Project {
+        val unused = unusedAssetIds(project)
+        return if (unused.isEmpty()) project else project.copy(assets = project.assets.filterNot { it.id in unused })
+    }
+
+    const val MAX_NAME_LENGTH = 60
+
     fun setTrackGain(project: Project, trackId: String, gainDb: Double): Project =
         updateTrack(project, trackId) {
             it.copy(gainDb = gainDb.coerceIn(ProjectLimits.MIN_GAIN_DB, ProjectLimits.MAX_TRACK_GAIN_DB))

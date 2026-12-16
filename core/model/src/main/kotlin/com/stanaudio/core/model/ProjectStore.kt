@@ -15,7 +15,14 @@ import java.nio.file.StandardCopyOption
  */
 class ProjectStore(private val root: File) {
 
-    data class Summary(val id: String, val name: String, val updatedAt: String)
+    data class Summary(
+        val id: String,
+        val name: String,
+        val updatedAt: String,
+        val lengthFrames: Long,
+        val trackCount: Int,
+        val clipCount: Int,
+    )
 
     fun projectDir(projectId: String) = File(root, projectId)
     fun assetsDir(projectId: String) = File(projectDir(projectId), ASSETS_DIR)
@@ -39,10 +46,29 @@ class ProjectStore(private val root: File) {
         (root.listFiles() ?: emptyArray())
             .filter { File(it, PROJECT_FILE).isFile }
             .mapNotNull { dir -> runCatching { load(dir.name) }.getOrNull() }
-            .map { Summary(it.id, it.name, it.updatedAt) }
+            .map { Summary(it.id, it.name, it.updatedAt, ProjectEditor.lengthFrames(it), it.tracks.size, it.tracks.sumOf { t -> t.clips.size }) }
             .sortedByDescending { it.updatedAt }
 
     fun mostRecent(): Project? = list().firstOrNull()?.let { load(it.id) }
+
+    /**
+     * FR-P3: copies a project with its assets under a new id and name.
+     * Asset ids stay the same; they are unique per project directory.
+     */
+    fun duplicate(projectId: String, newId: String, newName: String, now: String): Project {
+        val source = load(projectId)
+        val target = projectDir(newId)
+        if (target.exists()) throw IOException("project $newId already exists")
+        assetsDir(projectId).copyRecursively(assetsDir(newId), overwrite = false)
+        val copy = source.copy(id = newId, name = newName, createdAt = now, updatedAt = now)
+        try {
+            save(copy)
+        } catch (e: IOException) {
+            target.deleteRecursively()
+            throw e
+        }
+        return copy
+    }
 
     fun delete(projectId: String) {
         projectDir(projectId).deleteRecursively()

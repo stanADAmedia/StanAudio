@@ -15,16 +15,25 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.stanaudio.app.R
 import com.stanaudio.app.timeline.TrackColors
+import com.stanaudio.app.ui.ConfirmDialog
 import com.stanaudio.app.ui.EditorLayout
+import com.stanaudio.app.ui.NameDialog
 import com.stanaudio.core.model.Track
 
 /** Width of the track header column for each layout (TRD 7.2). */
@@ -57,9 +66,9 @@ fun TrackHeaders(
                     .height(laneHeight)
                     .fillMaxWidth()
                     .background(if (selected) color.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface)
-                    .clickable {
+                    .clickable(onClickLabel = stringResource(R.string.track_settings)) {
                         actions.selectTrack(track.id)
-                        if (layout != EditorLayout.EXPANDED) onOpenTrack(track.id)
+                        onOpenTrack(track.id)
                     },
             ) {
                 Box(Modifier.width(4.dp).fillMaxHeight().background(color))
@@ -97,10 +106,27 @@ fun TrackHeaders(
     }
 }
 
-/** All controls of one track, as a bottom sheet (phones). */
+/** All controls of one track as a bottom sheet: volume, pan, M/S, rename, delete (FR-T2…FR-T5a). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TrackSheet(track: Track, actions: EditorActions, onDismiss: () -> Unit) {
+fun TrackSheet(track: Track, canDelete: Boolean, actions: EditorActions, onDismiss: () -> Unit) {
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    if (renaming) {
+        NameDialog(
+            stringResource(R.string.rename_track), track.name, stringResource(R.string.action_save),
+            onConfirm = { actions.renameTrack(track.id, it); renaming = false }, onDismiss = { renaming = false },
+        )
+    }
+    if (confirmDelete) {
+        ConfirmDialog(
+            stringResource(R.string.delete_track_title),
+            pluralStringResource(R.plurals.delete_track_message, track.clips.size, track.name, track.clips.size),
+            stringResource(R.string.action_delete),
+            onConfirm = { confirmDelete = false; onDismiss(); actions.deleteTrack(track.id) },
+            onDismiss = { confirmDelete = false },
+        )
+    }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -114,6 +140,16 @@ fun TrackSheet(track: Track, actions: EditorActions, onDismiss: () -> Unit) {
             GainSlider(track.gainDb, stringResource(R.string.volume_of, track.name), { actions.setTrackGain(track.id, it) })
             Text(stringResource(R.string.pan), style = MaterialTheme.typography.labelLarge)
             PanSlider(track.pan, stringResource(R.string.pan_of, track.name), { actions.setTrackPan(track.id, it) })
+            Row {
+                TextButton(onClick = { renaming = true }) { Text(stringResource(R.string.rename_track)) }
+                TextButton(
+                    onClick = {
+                        // FR-T2: ask only when the track has clips.
+                        if (track.clips.isEmpty()) { onDismiss(); actions.deleteTrack(track.id) } else confirmDelete = true
+                    },
+                    enabled = canDelete,
+                ) { Text(stringResource(R.string.delete_track), color = if (canDelete) MaterialTheme.colorScheme.error else Color.Unspecified) }
+            }
         }
     }
 }

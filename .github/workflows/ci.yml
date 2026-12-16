@@ -97,7 +97,7 @@ jobs:
             "platforms;android-37.2" "ndk;29.0.14206865" "cmake;3.31.6" > /dev/null
 
       - name: Build test APKs
-        run: ./gradlew :engine:assembleDebugAndroidTest
+        run: ./gradlew :engine:assembleDebugAndroidTest :app:assembleDebugAndroidTest
 
       - name: Run instrumented tests
         uses: reactivecircus/android-emulator-runner@v2
@@ -109,11 +109,13 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           # On failure, print the failing tests' messages into the log.
           # Print a test summary, and the failing tests' messages, into the log.
-          script: ./gradlew :engine:connectedDebugAndroidTest; status=$?; grep -h -o '<testsuite [^>]*' engine/build/outputs/androidTest-results/connected/debug/*.xml; grep -h -A8 "<failure" engine/build/outputs/androidTest-results/connected/debug/*.xml; exit $status
+          script: ./gradlew :engine:connectedDebugAndroidTest :app:connectedDebugAndroidTest --continue; status=$?; grep -h -o '<testsuite [^>]*' */build/outputs/androidTest-results/connected/debug/*.xml; grep -h -A8 "<failure" */build/outputs/androidTest-results/connected/debug/*.xml; exit $status
 
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: instrumented-reports-api${{ matrix.api }}
-          path: engine/build/reports/androidTests/
+          path: |
+            engine/build/reports/androidTests/
+            app/build/reports/androidTests/
