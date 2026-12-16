@@ -50,6 +50,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.stanaudio.app.R
+import com.stanaudio.app.export.ExportDialog
+import com.stanaudio.app.export.ExportSpec
+import com.stanaudio.app.export.ExportState
+import com.stanaudio.app.export.ExportStatus
 import com.stanaudio.app.importing.ImportManager.ImportJob
 import com.stanaudio.app.importing.ImportManager.Phase
 import com.stanaudio.app.playback.PlaybackController
@@ -83,6 +87,7 @@ data class EditorUiState(
     val canRedo: Boolean = false,
     val missingAssetIds: Set<String> = emptySet(),
     val region: TimeRegion? = null,
+    val export: ExportState = ExportState.Idle,
 )
 
 private val RulerHeight = 28.dp
@@ -119,6 +124,23 @@ fun EditorScreen(state: EditorUiState, layout: EditorLayout, actions: EditorActi
         )
     }
     val onRename = { renaming = true }
+    var exporting by rememberSaveable { mutableStateOf(false) }
+    if (exporting) {
+        ExportDialog(
+            settings = project.exportSettings,
+            projectName = project.name,
+            onChange = actions::setExportSettings,
+            onExport = { exporting = false; actions.export(project.exportSettings) },
+            onSaveAs = { exporting = false; actions.exportAs(project.exportSettings, ExportSpec.fileName(project.name, project.exportSettings)) },
+            onDismiss = { exporting = false },
+        )
+    }
+    val canExport = ProjectEditor.lengthFrames(project) > 0 && state.export !is ExportState.Running
+    val onExport = { exporting = true }
+    @Composable
+    fun Status(modifier: Modifier) = ExportStatus(
+        state.export, actions::cancelExport, actions::openExported, actions::shareExported, actions::dismissExport, modifier,
+    )
     val selectedClip = state.selectedClipId?.let { ProjectEditor.findClip(project, it)?.clip }
     val clipName = selectedClip?.let { c -> project.assets.firstOrNull { it.id == c.assetId }?.originalName }.orEmpty()
 
@@ -128,11 +150,12 @@ fun EditorScreen(state: EditorUiState, layout: EditorLayout, actions: EditorActi
     when (layout) {
         EditorLayout.COMPACT -> Scaffold(
             containerColor = Stan.colors.canvas,
-            topBar = { CompactTopBar(project.name, state, actions, onRename) },
+            topBar = { CompactTopBar(project.name, state, actions, onRename, canExport, onExport) },
             bottomBar = { TransportBar(state, project, actions, Modifier.navigationBarsPadding()) },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 Workspace(Modifier.weight(1f))
+                Status(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                 HorizontalDivider(color = Stan.colors.hairline)
                 Surface(color = Stan.colors.card) {
                     when {
@@ -147,7 +170,7 @@ fun EditorScreen(state: EditorUiState, layout: EditorLayout, actions: EditorActi
         }
         EditorLayout.MEDIUM, EditorLayout.EXPANDED -> Surface(Modifier.fillMaxSize(), color = Stan.colors.canvas) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                TransportBar(state, project, actions, Modifier, showTitle = true, onRename = onRename)
+                TransportBar(state, project, actions, Modifier, showTitle = true, onRename = onRename, canExport = canExport, onExport = onExport)
                 HorizontalDivider(color = Stan.colors.hairline)
                 Row(Modifier.weight(1f)) {
                     Workspace(Modifier.weight(1f).fillMaxHeight())
@@ -159,6 +182,7 @@ fun EditorScreen(state: EditorUiState, layout: EditorLayout, actions: EditorActi
                             .background(Stan.colors.card)
                             .verticalScroll(rememberScrollState()),
                     ) {
+                        Status(Modifier.padding(8.dp))
                         if (layout == EditorLayout.EXPANDED || (selectedClip == null && state.region == null)) {
                             MasterStrip(project.masterGainDb, state.meters.getOrElse(PlaybackEngine.MASTER) { 0f }, actions)
                             HorizontalDivider(color = Stan.colors.hairline)
@@ -228,7 +252,14 @@ private fun TimelineWorkspace(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CompactTopBar(title: String, state: EditorUiState, actions: EditorActions, onRename: () -> Unit) {
+private fun CompactTopBar(
+    title: String,
+    state: EditorUiState,
+    actions: EditorActions,
+    onRename: () -> Unit,
+    canExport: Boolean,
+    onExport: () -> Unit,
+) {
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Stan.colors.canvas),
         navigationIcon = { BackButton(actions) },
@@ -237,6 +268,7 @@ private fun CompactTopBar(title: String, state: EditorUiState, actions: EditorAc
             UndoRedo(state, actions)
             SnapToggle(state.snapEnabled, actions)
             IconButton(onClick = actions::import) { Icon(TransportIcons.Import, stringResource(R.string.action_import)) }
+            IconButton(onClick = onExport, enabled = canExport) { Icon(TransportIcons.Export, stringResource(R.string.action_export)) }
         },
     )
 }
@@ -288,6 +320,8 @@ private fun TransportBar(
     modifier: Modifier,
     showTitle: Boolean = false,
     onRename: () -> Unit = {},
+    canExport: Boolean = false,
+    onExport: () -> Unit = {},
 ) {
     val transport = state.transport
     Surface(color = Stan.colors.canvas, modifier = modifier) {
@@ -327,6 +361,7 @@ private fun TransportBar(
             if (showTitle) {
                 SnapToggle(state.snapEnabled, actions)
                 IconButton(onClick = actions::import) { Icon(TransportIcons.Import, stringResource(R.string.action_import)) }
+                IconButton(onClick = onExport, enabled = canExport) { Icon(TransportIcons.Export, stringResource(R.string.action_export)) }
             }
         }
     }

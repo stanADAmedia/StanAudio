@@ -14,7 +14,7 @@
 | M2. Аудиодвижок | ✅ |
 | M3. Таймлайн | ✅ |
 | M4. Проекты | ✅ |
-| M5. Экспорт | — |
+| M5. Экспорт | ✅ |
 | M6. Полировка | — |
 
 ## Как выглядит
@@ -25,9 +25,9 @@
 |---|---|---|---|
 | ![](docs/screenshots/projects_compact.png) | ![](docs/screenshots/compact_clip.png) | ![](docs/screenshots/compact_region.png) | ![](docs/screenshots/compact_dark.png) |
 
-| Телефон горизонтально | Планшет | Проекты на планшете |
-|---|---|---|
-| ![](docs/screenshots/medium_clip.png) | ![](docs/screenshots/expanded_clip.png) | ![](docs/screenshots/projects_expanded.png) |
+| Экспорт | Экспорт готов | Телефон горизонтально | Планшет |
+|---|---|---|---|
+| ![](docs/screenshots/compact_export_dialog.png) | ![](docs/screenshots/compact_export_done.png) | ![](docs/screenshots/medium_clip.png) | ![](docs/screenshots/expanded_clip.png) |
 
 Скриншоты рендерятся тестами (`./gradlew :app:testDebugUnitTest`, Robolectric + Roborazzi) в `app/build/outputs/roborazzi/`.
 
@@ -41,6 +41,7 @@
 - Магнит в верхней панели — привязка к краям клипов, курсору и сетке.
 - Стрелки ↶ ↷ — отменить / повторить (до 100 шагов; движение регулятора — один шаг).
 - Тап по названию проекта — переименовать; тап по заголовку дорожки — громкость, панорама, переименование, удаление.
+- Стрелка вверх — **экспорт** в MP3 или WAV: стандартные параметры (MP3 320 кбит/с, WAV 16 бит, 44,1 кГц, стерео) или «Дополнительно»; файл появляется в `Music/StanAudio` (или «Сохранить в…»).
 - Ножницы — разрезать выделенный клип (или все клипы выбранной дорожки) по курсору.
 
 ## Структура

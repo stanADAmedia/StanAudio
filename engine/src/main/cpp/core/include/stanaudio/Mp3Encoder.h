@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,7 @@ struct Mp3Options {
     int cbrBitrateKbps = 320;  // used when vbr == false
     int vbrQuality = 0;        // 0 (V0, best) .. 9, used when vbr == true
     int algorithmQuality = 2;  // LAME -q: 0 (best, slowest) .. 9
+    std::string title;         // ID3v2 TIT2 (UTF-8), empty for none
 };
 
 /// RAII wrapper around a LAME encoder instance. Not thread-safe.
@@ -33,6 +35,10 @@ public:
 
     /// Flushes the remaining MP3 frames into `out`.
     bool finish(std::vector<uint8_t>& out);
+
+    /// After all bytes are in `file` (opened "w+b"): fills in the Xing/Info frame LAME reserved at the
+    /// start, so players show the right duration and seek correctly (needed for VBR).
+    void writeInfoTag(FILE* file);
 
     static std::string lameVersion();
 
