@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,6 +18,8 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.stanaudio.app.editor.EditorUiState
 import com.stanaudio.app.editor.ViewModelEditorActions
+import com.stanaudio.app.projects.ProjectListActions
+import com.stanaudio.app.projects.ProjectListScreen
 import com.stanaudio.app.editor.EditorScreen
 import com.stanaudio.app.editor.EditorViewModel
 import com.stanaudio.app.ui.editorLayoutFor
@@ -41,6 +44,9 @@ class MainActivity : ComponentActivity() {
             val jobs by viewModel.imports.jobs.collectAsStateWithLifecycle()
             val transport by viewModel.playback.state.collectAsStateWithLifecycle()
             val meters by viewModel.playback.meters.collectAsStateWithLifecycle()
+            val projects by viewModel.projects.collectAsStateWithLifecycle()
+            val history by viewModel.history.collectAsStateWithLifecycle()
+            val missing by viewModel.missingAssets.collectAsStateWithLifecycle()
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
                 viewModel.importUris(uris)
             }
@@ -55,9 +61,26 @@ class MainActivity : ComponentActivity() {
                 jobs = jobs,
                 transport = transport,
                 meters = meters,
+                canUndo = history.first,
+                canRedo = history.second,
+                missingAssetIds = missing,
             )
+            val listActions = remember {
+                object : ProjectListActions {
+                    override fun open(projectId: String) = viewModel.openProject(projectId)
+                    override fun create(name: String) = viewModel.createProject(name)
+                    override fun rename(projectId: String, name: String) = viewModel.renameProject(projectId, name)
+                    override fun duplicate(projectId: String) = viewModel.duplicateProject(projectId)
+                    override fun delete(projectId: String) = viewModel.deleteProject(projectId)
+                }
+            }
             StanAudioTheme {
-                EditorScreen(state, editorLayoutFor(windowSize.widthSizeClass), actions)
+                if (project != null) {
+                    BackHandler { viewModel.closeProject() }
+                    EditorScreen(state, editorLayoutFor(windowSize.widthSizeClass), actions)
+                } else {
+                    ProjectListScreen(projects, viewModel::nextProjectName, listActions)
+                }
             }
         }
     }

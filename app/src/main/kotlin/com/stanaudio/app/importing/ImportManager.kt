@@ -74,6 +74,12 @@ class ImportManager(
         }
     }
 
+    /** Cancels everything (the project is being closed). */
+    fun cancelAll() {
+        synchronized(running) { running.values.forEach { it.cancel() } }
+        _jobs.value = emptyList()
+    }
+
     /** Cancels a queued or running import, or dismisses a failed one. */
     fun cancel(jobId: String) {
         synchronized(running) { running[jobId] }?.cancel()

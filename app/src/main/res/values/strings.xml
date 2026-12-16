@@ -40,4 +40,34 @@
     <string name="curve_s">S</string>
     <string name="select_clip_hint">Tap a clip to edit it. Long-press a clip to move it.</string>
     <string name="timeline_description">Timeline. Tracks: %1$d, clips: %2$d</string>
+    <string name="action_back">Back to projects</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_redo">Redo</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_save">Save</string>
+    <string name="action_create">Create</string>
+    <string name="action_new_project">New project</string>
+    <string name="name">Name</string>
+    <string name="copy_of">%1$s (copy)</string>
+    <string name="no_projects">No projects yet. Create one to start.</string>
+    <string name="project_changed">Changed %1$s</string>
+    <string name="more_actions">More actions for %1$s</string>
+    <string name="delete_project_title">Delete project?</string>
+    <string name="delete_project_message">“%1$s” and its imported audio will be deleted. This cannot be undone.</string>
+    <string name="track_settings">Track settings</string>
+    <string name="rename_track">Rename track</string>
+    <string name="delete_track">Delete track</string>
+    <string name="delete_track_title">Delete track?</string>
+    <plurals name="delete_track_message">
+        <item quantity="one">“%1$s” and its %2$d clip will be deleted.</item>
+        <item quantity="other">“%1$s” and its %2$d clips will be deleted.</item>
+    </plurals>
+    <plurals name="tracks">
+        <item quantity="one">%d track</item>
+        <item quantity="other">%d tracks</item>
+    </plurals>
+    <plurals name="clips">
+        <item quantity="one">%d clip</item>
+        <item quantity="other">%d clips</item>
+    </plurals>
 </resources>

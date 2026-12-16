@@ -74,6 +74,8 @@ object EditorFixtures {
         jobs = emptyList(),
         transport = PlaybackController.State(playing = false, positionFrames = playhead, lengthFrames = 20 * SR),
         meters = floatArrayOf(0.7f, 0.5f, 0.9f, 0f, 0f, 0.85f),
+        canUndo = true,
+        canRedo = false,
     )
 }
 
@@ -82,6 +84,12 @@ class RecordingActions : EditorActions {
     val calls = mutableListOf<String>()
     private fun log(s: String) { calls += s }
     override fun import() = log("import")
+    override fun back() = log("back")
+    override fun undo() = log("undo")
+    override fun redo() = log("redo")
+    override fun renameProject(name: String) = log("renameProject $name")
+    override fun renameTrack(trackId: String, name: String) = log("renameTrack $trackId $name")
+    override fun deleteTrack(trackId: String) = log("deleteTrack $trackId")
     override fun addTrack() = log("addTrack")
     override fun cancelImport(jobId: String) = log("cancelImport $jobId")
     override fun setTrackGain(trackId: String, gainDb: Double) = log("trackGain $trackId $gainDb")

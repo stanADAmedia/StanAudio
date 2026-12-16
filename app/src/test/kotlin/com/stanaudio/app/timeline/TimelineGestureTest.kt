@@ -53,6 +53,7 @@ class TimelineGestureTest {
                         selectedTrackId = "t2",
                         selectedClipId = selectedClipId,
                         snapEnabled = true,
+                        missingAssetIds = emptySet(),
                         laneHeight = 60.dp,
                         rulerHeight = 28.dp,
                         actions = actions,

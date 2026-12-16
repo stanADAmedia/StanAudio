@@ -1,5 +1,6 @@
 package com.stanaudio.app.editor
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,6 +54,7 @@ import com.stanaudio.app.playback.PlaybackController
 import com.stanaudio.app.timeline.Timeline
 import com.stanaudio.app.timeline.TimelineController
 import com.stanaudio.app.ui.EditorLayout
+import com.stanaudio.app.ui.NameDialog
 import com.stanaudio.app.ui.TransportIcons
 import com.stanaudio.app.ui.formatTime
 import com.stanaudio.core.model.Project
@@ -73,6 +75,9 @@ data class EditorUiState(
     val jobs: List<ImportJob>,
     val transport: PlaybackController.State,
     val meters: FloatArray,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val missingAssetIds: Set<String> = emptySet(),
 )
 
 private val RulerHeight = 28.dp
@@ -96,10 +101,19 @@ fun EditorScreen(state: EditorUiState, layout: EditorLayout, actions: EditorActi
     }
     val timeline = remember { TimelineController() }
     var sheetTrackId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renaming by rememberSaveable { mutableStateOf(false) }
     sheetTrackId?.let { id ->
-        project.tracks.firstOrNull { it.id == id }?.let { TrackSheet(it, actions) { sheetTrackId = null } }
-            ?: run { sheetTrackId = null }
+        project.tracks.firstOrNull { it.id == id }?.let {
+            TrackSheet(it, canDelete = project.tracks.size > 1, actions = actions) { sheetTrackId = null }
+        } ?: run { sheetTrackId = null }
     }
+    if (renaming) {
+        NameDialog(
+            stringResource(R.string.action_rename), project.name, stringResource(R.string.action_save),
+            onConfirm = { actions.renameProject(it); renaming = false }, onDismiss = { renaming = false },
+        )
+    }
+    val onRename = { renaming = true }
     val selectedClip = state.selectedClipId?.let { ProjectEditor.findClip(project, it)?.clip }
     val clipName = selectedClip?.let { c -> project.assets.firstOrNull { it.id == c.assetId }?.originalName }.orEmpty()
 
@@ -108,7 +122,7 @@ fun EditorScreen(state: EditorUiState, layout: EditorLayout, actions: EditorActi
 
     when (layout) {
         EditorLayout.COMPACT -> Scaffold(
-            topBar = { CompactTopBar(project.name, state.snapEnabled, actions) },
+            topBar = { CompactTopBar(project.name, state, actions, onRename) },
             bottomBar = { TransportBar(state, project, actions, Modifier.navigationBarsPadding()) },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
@@ -125,7 +139,7 @@ fun EditorScreen(state: EditorUiState, layout: EditorLayout, actions: EditorActi
         }
         EditorLayout.MEDIUM, EditorLayout.EXPANDED -> Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                TransportBar(state, project, actions, Modifier, showTitle = true)
+                TransportBar(state, project, actions, Modifier, showTitle = true, onRename = onRename)
                 HorizontalDivider()
                 Row(Modifier.weight(1f)) {
                     Workspace(Modifier.weight(1f).fillMaxHeight())
@@ -180,6 +194,7 @@ private fun TimelineWorkspace(
                 selectedTrackId = state.selectedTrackId,
                 selectedClipId = state.selectedClipId,
                 snapEnabled = state.snapEnabled,
+                missingAssetIds = state.missingAssetIds,
                 laneHeight = laneHeight,
                 rulerHeight = RulerHeight,
                 actions = actions,
@@ -203,14 +218,40 @@ private fun TimelineWorkspace(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CompactTopBar(title: String, snapEnabled: Boolean, actions: EditorActions) {
+private fun CompactTopBar(title: String, state: EditorUiState, actions: EditorActions, onRename: () -> Unit) {
     TopAppBar(
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        navigationIcon = { BackButton(actions) },
+        title = { ProjectTitle(title, onRename) },
         actions = {
-            SnapToggle(snapEnabled, actions)
+            UndoRedo(state, actions)
+            SnapToggle(state.snapEnabled, actions)
             IconButton(onClick = actions::import) { Icon(TransportIcons.Import, stringResource(R.string.action_import)) }
         },
     )
+}
+
+@Composable
+private fun BackButton(actions: EditorActions) {
+    IconButton(onClick = actions::back) { Icon(TransportIcons.Back, stringResource(R.string.action_back)) }
+}
+
+/** Project name; tap to rename (FR-P3). */
+@Composable
+private fun ProjectTitle(title: String, onRename: () -> Unit, modifier: Modifier = Modifier) {
+    Text(
+        title,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = modifier.clickable(onClickLabel = stringResource(R.string.action_rename), onClick = onRename),
+    )
+}
+
+/** Undo / redo (FR-P5). */
+@Composable
+private fun UndoRedo(state: EditorUiState, actions: EditorActions) {
+    IconButton(onClick = actions::undo, enabled = state.canUndo) { Icon(TransportIcons.Undo, stringResource(R.string.action_undo)) }
+    IconButton(onClick = actions::redo, enabled = state.canRedo) { Icon(TransportIcons.Redo, stringResource(R.string.action_redo)) }
 }
 
 @Composable
@@ -235,6 +276,7 @@ private fun TransportBar(
     actions: EditorActions,
     modifier: Modifier,
     showTitle: Boolean = false,
+    onRename: () -> Unit = {},
 ) {
     val transport = state.transport
     Surface(tonalElevation = 3.dp, modifier = modifier) {
@@ -244,13 +286,9 @@ private fun TransportBar(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (showTitle) {
-                Text(
-                    project.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.width(160.dp).padding(start = 8.dp),
-                )
+                BackButton(actions)
+                ProjectTitle(project.name, onRename, Modifier.width(140.dp))
+                UndoRedo(state, actions)
             }
             IconButton(onClick = actions::toStart) { Icon(TransportIcons.ToStart, stringResource(R.string.action_to_start)) }
             FilledIconButton(onClick = actions::togglePlay, modifier = Modifier.size(52.dp)) {

@@ -67,6 +67,9 @@ val TrackColors = listOf(
 
 private val SnapColor = Color(0xFFFFEB3B)
 
+/** Clips whose audio file is missing (TRD 10). */
+private val MissingColor = Color(0xFF757575)
+
 /**
  * The editing timeline (TRD 4.4): ruler + one lane per track, clips with waveforms and fades.
  *
@@ -85,6 +88,7 @@ fun Timeline(
     selectedTrackId: String?,
     selectedClipId: String?,
     snapEnabled: Boolean,
+    missingAssetIds: Set<String>,
     laneHeight: Dp,
     rulerHeight: Dp,
     actions: TimelineActions,
@@ -214,7 +218,11 @@ fun Timeline(
             clipRect(0f, top, size.width, top + lanes.laneHeight) {
                 for (clip in track.clips.sortedBy { it.zOrder }) {
                     val name = shown.assets.firstOrNull { it.id == clip.assetId }?.originalName.orEmpty()
-                    drawClip(clip, name, color, v, top, lanes.laneHeight, peaks[clip.assetId], clip.id == selectedClipId, textMeasurer, nameStyle)
+                    val missing = clip.assetId in missingAssetIds
+                    drawClip(
+                        clip, if (missing) "⚠ $name" else name, if (missing) MissingColor else color, v, top, lanes.laneHeight,
+                        if (missing) null else peaks[clip.assetId], clip.id == selectedClipId, textMeasurer, nameStyle,
+                    )
                 }
             }
         }

@@ -10,6 +10,7 @@ import com.stanaudio.app.playback.PlaybackController
 import com.stanaudio.core.model.FadeCurve
 import com.stanaudio.core.model.Project
 import com.stanaudio.core.model.ProjectEditor
+import com.stanaudio.core.model.ProjectSession
 import com.stanaudio.core.model.ProjectStore
 import com.stanaudio.core.model.Track
 import com.stanaudio.engine.peaks.Peaks
@@ -20,8 +21,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -32,15 +31,31 @@ import java.io.File
 import java.time.Instant
 import java.util.UUID
 
-/** Holds the open project, plays it and runs imports into it. Project list/management arrives in M4. */
+/**
+ * App state: the project list (TRD 4.1) and the open project with its undo history,
+ * playback and imports. Main thread only.
+ */
 class EditorViewModel(application: Application) : AndroidViewModel(application) {
 
     private val store = ProjectStore(File(application.filesDir, "projects"))
     private val editLock = Mutex()
     private var pendingSave: Job? = null
+    private var session: ProjectSession? = null
+
+    // --- Project list ---------------------------------------------------------------------
+
+    /** Null until loaded. */
+    private val _projects = MutableStateFlow<List<ProjectStore.Summary>?>(null)
+    val projects: StateFlow<List<ProjectStore.Summary>?> = _projects.asStateFlow()
+
+    // --- Open project ---------------------------------------------------------------------
 
     private val _project = MutableStateFlow<Project?>(null)
     val project: StateFlow<Project?> = _project.asStateFlow()
+
+    private val _history = MutableStateFlow(false to false)
+    /** (canUndo, canRedo). */
+    val history: StateFlow<Pair<Boolean, Boolean>> = _history.asStateFlow()
 
     private val _selectedTrackId = MutableStateFlow<String?>(null)
     val selectedTrackId: StateFlow<String?> = _selectedTrackId.asStateFlow()
@@ -55,6 +70,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private val _peaks = MutableStateFlow<Map<String, Peaks>>(emptyMap())
     val peaks: StateFlow<Map<String, Peaks>> = _peaks.asStateFlow()
 
+    /** Assets whose audio file is gone; their clips are shown greyed out and stay silent (TRD 10). */
+    private val _missingAssets = MutableStateFlow<Set<String>>(emptySet())
+    val missingAssets: StateFlow<Set<String>> = _missingAssets.asStateFlow()
+
     val playback = PlaybackController(application, store, viewModelScope)
 
     val imports = ImportManager(
@@ -62,18 +81,145 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         store = store,
         scope = viewModelScope,
         currentProject = { _project.value },
-        updateProject = { transform -> edit(transform) },
+        updateProject = { transform -> edit(transform = transform) },
     )
 
     init {
+        refreshProjects()
+    }
+
+    // --- Projects (FR-P1 … FR-P3) ---------------------------------------------------------
+
+    fun refreshProjects() {
         viewModelScope.launch {
-            val loaded = withContext(Dispatchers.IO) { store.mostRecent() ?: newProject().also(store::save) }
-            setProject(loaded)
-            _selectedTrackId.value = loaded.tracks.firstOrNull()?.id
+            _projects.value = withContext(Dispatchers.IO) { store.list() }
         }
     }
 
-    // --- Tracks -------------------------------------------------------------------------------
+    /** "Project N" with the smallest N not used yet. */
+    fun nextProjectName(): String {
+        val names = _projects.value.orEmpty().map { it.name }.toSet()
+        var n = 1
+        while (string(R.string.default_project_name, n) in names) n++
+        return string(R.string.default_project_name, n)
+    }
+
+    fun createProject(name: String) {
+        viewModelScope.launch { create(name) }
+    }
+
+    private suspend fun create(name: String) {
+        val now = Instant.now().toString()
+        val project = Project(
+            id = UUID.randomUUID().toString(),
+            name = name.trim().take(ProjectEditor.MAX_NAME_LENGTH).ifBlank { nextProjectName() },
+            createdAt = now,
+            updatedAt = now,
+            tracks = listOf(Track(UUID.randomUUID().toString(), trackName(1))),
+        )
+        withContext(Dispatchers.IO) { store.save(project) }
+        open(project)
+        refreshProjects()
+    }
+
+    fun openProject(projectId: String) {
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) { runCatching { store.load(projectId) }.getOrNull() } ?: run {
+                refreshProjects()
+                return@launch
+            }
+            open(loaded)
+        }
+    }
+
+    /** Back to the project list: stops playback and imports, saves. */
+    fun closeProject() {
+        viewModelScope.launch { close() }
+    }
+
+    fun renameProject(projectId: String, name: String) {
+        if (_project.value?.id == projectId) {
+            launchEdit { ProjectEditor.renameProject(it, name) }
+            return
+        }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { store.save(ProjectEditor.renameProject(store.load(projectId), name)) }
+            }
+            refreshProjects()
+        }
+    }
+
+    fun duplicateProject(projectId: String) {
+        viewModelScope.launch {
+            if (_project.value?.id == projectId) flushSave()
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val source = store.load(projectId)
+                    store.duplicate(projectId, UUID.randomUUID().toString(), string(R.string.copy_of, source.name), Instant.now().toString())
+                }
+            }
+            refreshProjects()
+        }
+    }
+
+    fun deleteProject(projectId: String) {
+        viewModelScope.launch {
+            if (_project.value?.id == projectId) close(save = false)
+            withContext(Dispatchers.IO) { store.delete(projectId) }
+            refreshProjects()
+        }
+    }
+
+    private suspend fun open(loaded: Project) {
+        if (_project.value != null) close()
+        // A fresh history cannot refer to anything removed earlier: drop unused assets and stray files.
+        val clean = ProjectEditor.pruneUnusedAssets(loaded)
+        withContext(Dispatchers.IO) {
+            if (clean != loaded) store.save(clean)
+            store.collectGarbage(clean)
+        }
+        session = ProjectSession(clean)
+        _selectedTrackId.value = clean.tracks.firstOrNull()?.id
+        _selectedClipId.value = null
+        _peaks.value = emptyMap()
+        _missingAssets.value = emptySet()
+        playback.seek(0)
+        publish(clean)
+    }
+
+    private suspend fun close(save: Boolean = true) {
+        imports.cancelAll()
+        playback.stop()
+        if (save) flushSave() else pendingSave?.cancel()
+        session = null
+        _project.value = null
+        _history.value = false to false
+        _selectedClipId.value = null
+        _peaks.value = emptyMap()
+        playback.sync(blank) // unmaps the asset files
+        refreshProjects()
+    }
+
+    // --- Undo / redo (FR-P5) --------------------------------------------------------------
+
+    fun undo() = launchHistory { it.undo() }
+    fun redo() = launchHistory { it.redo() }
+
+    private fun launchHistory(step: (ProjectSession) -> Project?) {
+        viewModelScope.launch {
+            editLock.withLock {
+                val s = session ?: return@withLock
+                if (step(s) == null) return@withLock
+                val p = s.replaceSilently { it.copy(updatedAt = Instant.now().toString()) }
+                if (_selectedClipId.value?.let { ProjectEditor.findClip(p, it) } == null) _selectedClipId.value = null
+                publish(p)
+                scheduleSave()
+            }
+        }
+    }
+
+    // --- Tracks ---------------------------------------------------------------------------
 
     fun selectTrack(trackId: String) {
         _selectedTrackId.value = trackId
@@ -85,13 +231,23 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             .invokeOnCompletion { if (_project.value?.tracks?.any { it.id == id } == true) _selectedTrackId.value = id }
     }
 
-    fun setTrackGain(trackId: String, gainDb: Double) = launchEdit { ProjectEditor.setTrackGain(it, trackId, gainDb) }
-    fun setTrackPan(trackId: String, pan: Double) = launchEdit { ProjectEditor.setTrackPan(it, trackId, pan) }
+    fun renameTrack(trackId: String, name: String) = launchEdit { ProjectEditor.renameTrack(it, trackId, name) }
+
+    fun deleteTrack(trackId: String) {
+        launchEdit { p -> if (p.tracks.size > 1) ProjectEditor.deleteTrack(p, trackId) else p }.invokeOnCompletion {
+            val p = _project.value ?: return@invokeOnCompletion
+            if (p.tracks.none { it.id == _selectedTrackId.value }) _selectedTrackId.value = p.tracks.firstOrNull()?.id
+            if (_selectedClipId.value?.let { ProjectEditor.findClip(p, it) } == null) _selectedClipId.value = null
+        }
+    }
+
+    fun setTrackGain(trackId: String, gainDb: Double) = launchEdit("trackGain:$trackId") { ProjectEditor.setTrackGain(it, trackId, gainDb) }
+    fun setTrackPan(trackId: String, pan: Double) = launchEdit("trackPan:$trackId") { ProjectEditor.setTrackPan(it, trackId, pan) }
     fun setTrackMute(trackId: String, mute: Boolean) = launchEdit { ProjectEditor.setTrackMute(it, trackId, mute) }
     fun setTrackSolo(trackId: String, solo: Boolean) = launchEdit { ProjectEditor.setTrackSolo(it, trackId, solo) }
-    fun setMasterGain(gainDb: Double) = launchEdit { ProjectEditor.setMasterGain(it, gainDb) }
+    fun setMasterGain(gainDb: Double) = launchEdit("master") { ProjectEditor.setMasterGain(it, gainDb) }
 
-    // --- Clips (TRD 4.4) ----------------------------------------------------------------------
+    // --- Clips (TRD 4.4) ------------------------------------------------------------------
 
     fun selectClip(clipId: String?) {
         _selectedClipId.value = clipId
@@ -118,7 +274,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun setFadeOutCurve(clipId: String, curve: FadeCurve) = launchEdit { p ->
         ProjectEditor.findClip(p, clipId)?.let { ProjectEditor.setFadeOut(p, clipId, it.clip.fadeOut.lengthFrames, curve) } ?: p
     }
-    fun setClipGain(clipId: String, gainDb: Double) = launchEdit { ProjectEditor.setClipGain(it, clipId, gainDb) }
+    fun setClipGain(clipId: String, gainDb: Double) = launchEdit("clipGain:$clipId") { ProjectEditor.setClipGain(it, clipId, gainDb) }
     fun resetFades(clipId: String) = launchEdit { ProjectEditor.resetFades(it, clipId) }
 
     fun duplicateClip(clipId: String) {
@@ -160,7 +316,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         return clips.any { ProjectEditor.canSplit(it, cursor) }
     }
 
-    // --- Transport ----------------------------------------------------------------------------
+    // --- Transport ------------------------------------------------------------------------
 
     fun togglePlay() = playback.togglePlay()
     fun stop() = playback.stop()
@@ -173,12 +329,17 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { flushSave() }
     }
 
-    // --- Import -------------------------------------------------------------------------------
+    // --- Import ---------------------------------------------------------------------------
 
+    /** Imports into the open project; from the list (e.g. "Share"), opens the latest project first. */
     fun importUris(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            val p = _project.filterNotNull().first()
+            if (_project.value == null) {
+                val latest = withContext(Dispatchers.IO) { store.mostRecent() }
+                if (latest != null) open(latest) else create(nextProjectName())
+            }
+            val p = _project.value ?: return@launch
             val trackId = _selectedTrackId.value ?: p.tracks.first().id
             imports.enqueue(uris, trackId, playback.cursorFrame)
         }
@@ -186,23 +347,25 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun cancelImport(jobId: String) = imports.cancel(jobId)
 
-    // --- Project state ------------------------------------------------------------------------
+    // --- Project state --------------------------------------------------------------------
 
-    private fun launchEdit(transform: (Project) -> Project): Job = viewModelScope.launch { edit(transform) }
+    private fun launchEdit(coalesceKey: String? = null, transform: (Project) -> Project): Job =
+        viewModelScope.launch { edit(coalesceKey, transform) }
 
-    /** Applies an edit at once (UI and engine) and saves it shortly after (FR-P4: within 2 s). */
-    private suspend fun edit(transform: (Project) -> Project) {
+    /** Applies an edit at once (UI and engine), records it for undo and saves shortly after (FR-P4). */
+    private suspend fun edit(coalesceKey: String? = null, transform: (Project) -> Project) {
         editLock.withLock {
-            val current = _project.value ?: return
-            val changed = transform(current)
-            if (changed == current) return
-            setProject(changed.copy(updatedAt = Instant.now().toString()))
+            val s = session ?: return
+            val changed = runCatching { s.edit(coalesceKey) { transform(it) } }.getOrNull() ?: return
+            val stamped = s.replaceSilently { changed.copy(updatedAt = Instant.now().toString()) }
+            publish(stamped)
             scheduleSave()
         }
     }
 
-    private fun setProject(project: Project) {
+    private fun publish(project: Project) {
         _project.value = project
+        _history.value = (session?.canUndo ?: false) to (session?.canRedo ?: false)
         playback.sync(project)
         loadMissingPeaks(project)
     }
@@ -232,30 +395,25 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun loadMissingPeaks(project: Project) {
-        val missing = project.assets.filter { it.id !in _peaks.value }
-        if (missing.isEmpty()) return
+        val todo = project.assets.filter { it.id !in _peaks.value && it.id !in _missingAssets.value }
+        if (todo.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            for (asset in missing) {
+            for (asset in todo) {
+                if (!store.assetWav(project.id, asset.id).isFile) {
+                    _missingAssets.update { it + asset.id }
+                    continue
+                }
                 val peaks = runCatching { Peaks.read(store.assetPeaks(project.id, asset.id)) }.getOrNull() ?: continue
                 _peaks.update { it + (asset.id to peaks) }
             }
         }
     }
 
-    private fun newProject(): Project {
-        val now = Instant.now().toString()
-        return Project(
-            id = UUID.randomUUID().toString(),
-            name = getApplication<Application>().getString(R.string.default_project_name, 1),
-            createdAt = now,
-            updatedAt = now,
-            tracks = listOf(Track(UUID.randomUUID().toString(), trackName(1))),
-        )
-    }
-
-    private fun trackName(number: Int) = getApplication<Application>().getString(R.string.track_name, number)
+    private fun string(id: Int, vararg args: Any) = getApplication<Application>().getString(id, *args)
+    private fun trackName(number: Int) = string(R.string.track_name, number)
 
     private companion object {
         const val SAVE_DELAY_MS = 500L
+        val blank = Project(id = "", name = "", createdAt = "", updatedAt = "")
     }
 }

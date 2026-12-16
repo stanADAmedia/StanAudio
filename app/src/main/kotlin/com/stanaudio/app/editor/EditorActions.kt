@@ -6,6 +6,12 @@ import com.stanaudio.core.model.FadeCurve
 /** Everything the editor screen can ask the view model to do. */
 interface EditorActions : TimelineActions {
     fun import()
+    fun back()
+    fun undo()
+    fun redo()
+    fun renameProject(name: String)
+    fun renameTrack(trackId: String, name: String)
+    fun deleteTrack(trackId: String)
     fun addTrack()
     fun cancelImport(jobId: String)
     fun setTrackGain(trackId: String, gainDb: Double)
@@ -29,6 +35,12 @@ interface EditorActions : TimelineActions {
 /** Forwards [EditorActions] to the view model; [onImport] opens the system file picker. */
 class ViewModelEditorActions(private val vm: EditorViewModel, private val onImport: () -> Unit) : EditorActions {
     override fun import() = onImport()
+    override fun back() = vm.closeProject()
+    override fun undo() = vm.undo()
+    override fun redo() = vm.redo()
+    override fun renameProject(name: String) { vm.project.value?.let { vm.renameProject(it.id, name) } }
+    override fun renameTrack(trackId: String, name: String) { vm.renameTrack(trackId, name) }
+    override fun deleteTrack(trackId: String) = vm.deleteTrack(trackId)
     override fun addTrack() = vm.addTrack()
     override fun cancelImport(jobId: String) = vm.cancelImport(jobId)
     override fun setTrackGain(trackId: String, gainDb: Double) { vm.setTrackGain(trackId, gainDb) }

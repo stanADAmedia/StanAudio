@@ -39,4 +39,40 @@
     <string name="curve_s">S</string>
     <string name="select_clip_hint">Нажмите на клип, чтобы изменить его. Удерживайте клип, чтобы переместить.</string>
     <string name="timeline_description">Таймлайн: дорожек %1$d, клипов %2$d</string>
+    <string name="action_back">К списку проектов</string>
+    <string name="action_undo">Отменить</string>
+    <string name="action_redo">Повторить</string>
+    <string name="action_rename">Переименовать</string>
+    <string name="action_save">Сохранить</string>
+    <string name="action_create">Создать</string>
+    <string name="action_new_project">Новый проект</string>
+    <string name="name">Название</string>
+    <string name="copy_of">%1$s (копия)</string>
+    <string name="no_projects">Проектов пока нет. Создайте первый.</string>
+    <string name="project_changed">Изменён %1$s</string>
+    <string name="more_actions">Действия с проектом «%1$s»</string>
+    <string name="delete_project_title">Удалить проект?</string>
+    <string name="delete_project_message">Проект «%1$s» и импортированные в него файлы будут удалены. Отменить это нельзя.</string>
+    <string name="track_settings">Настройки дорожки</string>
+    <string name="rename_track">Переименовать дорожку</string>
+    <string name="delete_track">Удалить дорожку</string>
+    <string name="delete_track_title">Удалить дорожку?</string>
+    <plurals name="delete_track_message">
+        <item quantity="one">Дорожка «%1$s» и %2$d клип на ней будут удалены.</item>
+        <item quantity="few">Дорожка «%1$s» и %2$d клипа на ней будут удалены.</item>
+        <item quantity="many">Дорожка «%1$s» и %2$d клипов на ней будут удалены.</item>
+        <item quantity="other">Дорожка «%1$s» и %2$d клипа на ней будут удалены.</item>
+    </plurals>
+    <plurals name="tracks">
+        <item quantity="one">%d дорожка</item>
+        <item quantity="few">%d дорожки</item>
+        <item quantity="many">%d дорожек</item>
+        <item quantity="other">%d дорожки</item>
+    </plurals>
+    <plurals name="clips">
+        <item quantity="one">%d клип</item>
+        <item quantity="few">%d клипа</item>
+        <item quantity="many">%d клипов</item>
+        <item quantity="other">%d клипа</item>
+    </plurals>
 </resources>
