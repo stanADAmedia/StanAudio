@@ -3,3 +3,7 @@
 -keepclasseswithmembernames,includedescriptorclasses class com.stanaudio.engine.** {
     native <methods>;
 }
+
+# Native code calls ExportProgress.onProgress(F)Z by name.
+-keep interface com.stanaudio.engine.export.ExportProgress { *; }
+-keep class * implements com.stanaudio.engine.export.ExportProgress { boolean onProgress(float); }

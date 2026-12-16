@@ -16,6 +16,7 @@ find_package(oboe REQUIRED CONFIG)
 
 add_library(stanaudio SHARED
     jni/EngineJni.cpp
+    jni/ExportJni.cpp
     jni/ImportJni.cpp
     jni/PlaybackEngine.cpp
     jni/PlaybackJni.cpp)

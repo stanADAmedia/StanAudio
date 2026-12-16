@@ -44,6 +44,38 @@ class EditorScreenshotTest {
     @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun compactDark() = shoot("compact_dark", EditorLayout.COMPACT, selected = "c3", dark = true)
 
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun exportDialogAndResult() {
+        val actions = RecordingActions()
+        val done = com.stanaudio.app.export.ExportState.Done(
+            android.net.Uri.parse("content://media/1"), "Demo song.mp3", "Music/StanAudio", "audio/mpeg", limited = true,
+        )
+        compose.setContent {
+            StanAudioTheme(darkTheme = false) { EditorScreen(EditorFixtures.state().copy(export = done), EditorLayout.COMPACT, actions) }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/compact_export_done.png")
+        compose.onNodeWithText("Open").performClick()
+        compose.onNodeWithText("Share").performClick()
+
+        compose.onNodeWithContentDescription("Export").performClick()
+        compose.onNodeWithText("WAV").performClick()
+        compose.onNodeWithText("More settings").performClick()
+        compose.onNodeWithText("Mono").assertDoesNotExist() // labels are lower-case
+        compose.onNodeWithText("mono").performClick()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/compact_export_dialog.png")
+        compose.onNode(androidx.compose.ui.test.hasText("Export") and androidx.compose.ui.test.hasClickAction()).performClick()
+        org.junit.Assert.assertEquals(
+            listOf(
+                "open Demo song.mp3",
+                "share Demo song.mp3",
+                "exportSettings ExportSettings(format=WAV, sampleRate=44100, wavBitDepth=PCM_16, mp3Mode=CBR, mp3Bitrate=320, mp3VbrQuality=0, channels=2, normalize=false)",
+                "exportSettings ExportSettings(format=MP3, sampleRate=44100, wavBitDepth=PCM_16, mp3Mode=CBR, mp3Bitrate=320, mp3VbrQuality=0, channels=1, normalize=false)",
+                "export MP3",
+            ),
+            actions.calls,
+        )
+    }
+
     @Test @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
     fun mediumPhoneLandscape() = shoot("medium_clip", EditorLayout.MEDIUM, selected = "c4")
 

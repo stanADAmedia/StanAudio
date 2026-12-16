@@ -4,6 +4,37 @@
 
 namespace stanaudio {
 
+namespace {
+
+/// UTF-8 → UTF-16 with BOM and terminating zero, as id3tag_set_textinfo_utf16 expects.
+std::vector<unsigned short> toUtf16(const std::string& utf8) {
+    std::vector<unsigned short> out{0xFEFF};
+    for (size_t i = 0; i < utf8.size();) {
+        const auto c = static_cast<unsigned char>(utf8[i]);
+        uint32_t cp;
+        int extra;
+        if (c < 0x80) { cp = c; extra = 0; }
+        else if ((c >> 5) == 0x6) { cp = c & 0x1F; extra = 1; }
+        else if ((c >> 4) == 0xE) { cp = c & 0x0F; extra = 2; }
+        else if ((c >> 3) == 0x1E) { cp = c & 0x07; extra = 3; }
+        else { ++i; continue; }  // invalid byte: skip
+        if (i + static_cast<size_t>(extra) >= utf8.size() && extra > 0) break;  // truncated sequence
+        for (int k = 1; k <= extra; ++k) cp = (cp << 6) | (static_cast<unsigned char>(utf8[i + k]) & 0x3F);
+        i += 1 + extra;
+        if (cp >= 0x10000) {
+            cp -= 0x10000;
+            out.push_back(static_cast<unsigned short>(0xD800 + (cp >> 10)));
+            out.push_back(static_cast<unsigned short>(0xDC00 + (cp & 0x3FF)));
+        } else {
+            out.push_back(static_cast<unsigned short>(cp));
+        }
+    }
+    out.push_back(0);
+    return out;
+}
+
+}  // namespace
+
 Mp3Encoder::~Mp3Encoder() { close(); }
 
 void Mp3Encoder::close() {
@@ -30,6 +61,13 @@ bool Mp3Encoder::open(const Mp3Options& o) {
     } else {
         lame_set_VBR(lame_, vbr_off);
         lame_set_brate(lame_, o.cbrBitrateKbps);
+    }
+    if (!o.title.empty()) {
+        id3tag_init(lame_);
+        id3tag_add_v2(lame_);
+        id3tag_v2_only(lame_);
+        const auto title = toUtf16(o.title);
+        id3tag_set_textinfo_utf16(lame_, "TIT2", title.data());
     }
     if (lame_init_params(lame_) < 0) {
         close();
@@ -71,6 +109,10 @@ bool Mp3Encoder::finish(std::vector<uint8_t>& out) {
     }
     out.resize(start + static_cast<size_t>(written));
     return true;
+}
+
+void Mp3Encoder::writeInfoTag(FILE* file) {
+    if (lame_ != nullptr && file != nullptr) lame_mp3_tags_fid(lame_, file);
 }
 
 std::string Mp3Encoder::lameVersion() { return get_lame_version(); }

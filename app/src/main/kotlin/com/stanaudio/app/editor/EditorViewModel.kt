@@ -5,9 +5,13 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.stanaudio.app.R
+import com.stanaudio.app.export.ExportCenter
+import com.stanaudio.app.export.ExportRequest
+import com.stanaudio.app.export.ExportService
 import com.stanaudio.app.importing.ImportManager
 import com.stanaudio.app.playback.PlaybackController
 import com.stanaudio.app.timeline.TimeRegion
+import com.stanaudio.core.model.ExportSettings
 import com.stanaudio.core.model.FadeCurve
 import com.stanaudio.core.model.Project
 import com.stanaudio.core.model.ProjectEditor
@@ -335,6 +339,39 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
         return clips.any { ProjectEditor.canSplit(it, cursor) }
     }
+
+    // --- Export (TRD 4.6) -----------------------------------------------------------------
+
+    val exportState = ExportCenter.state
+
+    /** FR-X2a: the last chosen settings are remembered in the project (not part of undo history). */
+    fun setExportSettings(settings: ExportSettings) {
+        viewModelScope.launch { applyExportSettings(settings) }
+    }
+
+    private suspend fun applyExportSettings(settings: ExportSettings) {
+        editLock.withLock {
+            val s = session ?: return
+            if (s.project.exportSettings == settings) return
+            publish(s.replaceSilently { it.copy(exportSettings = settings) })
+            scheduleSave()
+        }
+    }
+
+    /** Saves the project, then renders it in the foreground export service. */
+    fun startExport(settings: ExportSettings, destination: Uri?) {
+        viewModelScope.launch {
+            applyExportSettings(settings)
+            pendingSave?.cancel()
+            saveNow()
+            val p = _project.value ?: return@launch
+            playback.pause()
+            ExportService.start(getApplication(), ExportRequest(p.id, settings, destination))
+        }
+    }
+
+    fun cancelExport() = ExportService.cancel(getApplication())
+    fun dismissExport() = ExportCenter.dismiss()
 
     // --- Transport ------------------------------------------------------------------------
 

@@ -63,6 +63,13 @@ object TransportIcons {
             curveTo(10.9f, y + 2f, 10f, y + 1.1f, 10f, y); curveTo(10f, y - 1.1f, 10.9f, y - 2f, 12f, y - 2f); close()
         }
     }
+    val Export = icon("export") {
+        // Arrow rising out of a tray.
+        moveTo(11f, 16f); lineTo(13f, 16f); lineTo(13f, 7.8f); lineTo(16f, 10.8f); lineTo(17.4f, 9.4f)
+        lineTo(12f, 4f); lineTo(6.6f, 9.4f); lineTo(8f, 10.8f); lineTo(11f, 7.8f); close()
+        moveTo(4f, 15f); lineTo(6f, 15f); lineTo(6f, 18f); lineTo(18f, 18f); lineTo(18f, 15f); lineTo(20f, 15f)
+        lineTo(20f, 20f); lineTo(4f, 20f); close()
+    }
     val ToStart = icon("to_start") {
         moveTo(6f, 6f); lineTo(8f, 6f); lineTo(8f, 18f); lineTo(6f, 18f); close()
         moveTo(18f, 6f); lineTo(18f, 18f); lineTo(9f, 12f); close()

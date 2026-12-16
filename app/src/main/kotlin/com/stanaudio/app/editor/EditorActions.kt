@@ -2,6 +2,8 @@ package com.stanaudio.app.editor
 
 import com.stanaudio.app.timeline.TimeRegion
 import com.stanaudio.app.timeline.TimelineActions
+import com.stanaudio.app.export.ExportState
+import com.stanaudio.core.model.ExportSettings
 import com.stanaudio.core.model.FadeCurve
 
 /** Everything the editor screen can ask the view model to do. */
@@ -14,6 +16,13 @@ interface EditorActions : TimelineActions {
     fun renameTrack(trackId: String, name: String)
     fun deleteTrack(trackId: String)
     fun deleteRegion()
+    fun setExportSettings(settings: ExportSettings)
+    fun export(settings: ExportSettings)
+    fun exportAs(settings: ExportSettings, fileName: String)
+    fun cancelExport()
+    fun dismissExport()
+    fun openExported(done: ExportState.Done)
+    fun shareExported(done: ExportState.Done)
     fun addTrack()
     fun cancelImport(jobId: String)
     fun setTrackGain(trackId: String, gainDb: Double)
@@ -35,8 +44,22 @@ interface EditorActions : TimelineActions {
 }
 
 /** Forwards [EditorActions] to the view model; [onImport] opens the system file picker. */
-class ViewModelEditorActions(private val vm: EditorViewModel, private val onImport: () -> Unit) : EditorActions {
+class ViewModelEditorActions(
+    private val vm: EditorViewModel,
+    private val onImport: () -> Unit,
+    private val onExport: (ExportSettings) -> Unit,
+    private val onExportAs: (ExportSettings, String) -> Unit,
+    private val onOpen: (ExportState.Done) -> Unit,
+    private val onShare: (ExportState.Done) -> Unit,
+) : EditorActions {
     override fun import() = onImport()
+    override fun setExportSettings(settings: ExportSettings) = vm.setExportSettings(settings)
+    override fun export(settings: ExportSettings) = onExport(settings)
+    override fun exportAs(settings: ExportSettings, fileName: String) = onExportAs(settings, fileName)
+    override fun cancelExport() = vm.cancelExport()
+    override fun dismissExport() = vm.dismissExport()
+    override fun openExported(done: ExportState.Done) = onOpen(done)
+    override fun shareExported(done: ExportState.Done) = onShare(done)
     override fun back() = vm.closeProject()
     override fun undo() = vm.undo()
     override fun redo() = vm.redo()

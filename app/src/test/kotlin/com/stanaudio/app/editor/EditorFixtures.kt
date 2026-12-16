@@ -97,6 +97,13 @@ class RecordingActions : EditorActions {
     override fun renameTrack(trackId: String, name: String) = log("renameTrack $trackId $name")
     override fun deleteTrack(trackId: String) = log("deleteTrack $trackId")
     override fun deleteRegion() = log("deleteRegion")
+    override fun setExportSettings(settings: com.stanaudio.core.model.ExportSettings) = log("exportSettings $settings")
+    override fun export(settings: com.stanaudio.core.model.ExportSettings) = log("export ${settings.format}")
+    override fun exportAs(settings: com.stanaudio.core.model.ExportSettings, fileName: String) = log("exportAs $fileName")
+    override fun cancelExport() = log("cancelExport")
+    override fun dismissExport() = log("dismissExport")
+    override fun openExported(done: com.stanaudio.app.export.ExportState.Done) = log("open ${done.fileName}")
+    override fun shareExported(done: com.stanaudio.app.export.ExportState.Done) = log("share ${done.fileName}")
     override fun selectRegion(region: com.stanaudio.app.timeline.TimeRegion?) =
         log("region " + (region?.let { "${it.start} ${it.end} ${it.trackIds.sorted()}" } ?: "null"))
     override fun addTrack() = log("addTrack")

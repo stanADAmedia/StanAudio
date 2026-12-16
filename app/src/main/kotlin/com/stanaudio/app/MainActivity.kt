@@ -1,6 +1,10 @@
 package com.stanaudio.app
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,7 +17,11 @@ import androidx.activity.viewModels
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import com.stanaudio.core.model.ExportSettings
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.stanaudio.app.editor.EditorUiState
@@ -48,10 +56,57 @@ class MainActivity : ComponentActivity() {
             val history by viewModel.history.collectAsStateWithLifecycle()
             val missing by viewModel.missingAssets.collectAsStateWithLifecycle()
             val region by viewModel.region.collectAsStateWithLifecycle()
+            val export by viewModel.exportState.collectAsStateWithLifecycle()
+            var pendingExport by remember { mutableStateOf<ExportSettings?>(null) }
+            val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+                // Export either way: without notifications it still runs; without storage access it explains.
+                pendingExport?.let { viewModel.startExport(it, null) }
+                pendingExport = null
+            }
+            val saveAs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+                val settings = pendingExport
+                pendingExport = null
+                if (uri != null && settings != null) viewModel.startExport(settings, uri)
+            }
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
                 viewModel.importUris(uris)
             }
-            val actions = remember(picker) { ViewModelEditorActions(viewModel) { picker.launch(AUDIO_MIME_TYPES) } }
+            val actions = remember(picker, permissions, saveAs) {
+                ViewModelEditorActions(
+                    vm = viewModel,
+                    onImport = { picker.launch(AUDIO_MIME_TYPES) },
+                    onExport = { settings ->
+                        val needed = exportPermissions().filter {
+                            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+                        }
+                        if (needed.isEmpty()) {
+                            viewModel.startExport(settings, null)
+                        } else {
+                            pendingExport = settings
+                            permissions.launch(needed.toTypedArray())
+                        }
+                    },
+                    onExportAs = { settings, fileName ->
+                        pendingExport = settings
+                        saveAs.launch(fileName)
+                    },
+                    onOpen = { done ->
+                        launchSafely(
+                            Intent(Intent.ACTION_VIEW).setDataAndType(done.uri, done.mimeType)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                        )
+                    },
+                    onShare = { done ->
+                        launchSafely(
+                            Intent.createChooser(
+                                Intent(Intent.ACTION_SEND).setType(done.mimeType).putExtra(Intent.EXTRA_STREAM, done.uri)
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                                null,
+                            ),
+                        )
+                    },
+                )
+            }
             val state = EditorUiState(
                 project = project,
                 selectedTrackId = selectedTrack,
@@ -66,6 +121,7 @@ class MainActivity : ComponentActivity() {
                 canRedo = history.second,
                 missingAssetIds = missing,
                 region = region,
+                export = export,
             )
             val listActions = remember {
                 object : ProjectListActions {
@@ -108,6 +164,20 @@ class MainActivity : ComponentActivity() {
             else -> emptyList()
         }
         viewModel.importUris(uris)
+    }
+
+    /** POST_NOTIFICATIONS (Android 13+) for the progress notification; storage on Android 8–9. */
+    private fun exportPermissions(): List<String> = buildList {
+        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }
+
+    private fun launchSafely(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            // No app can open this file type; nothing else to do.
+        }
     }
 
     private companion object {

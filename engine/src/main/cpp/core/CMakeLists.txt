@@ -1,5 +1,7 @@
 add_library(stanaudio_core STATIC
+    src/Exporter.cpp
     src/ImportConverter.cpp
+    src/Limiter.cpp
     src/MappedAsset.cpp
     src/Mixer.cpp
     src/Mp3Encoder.cpp
