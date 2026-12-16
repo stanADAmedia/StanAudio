@@ -197,6 +197,47 @@ object ProjectEditor {
         return project.copy(tracks = tracks)
     }
 
+    /**
+     * Deletes the audio between [fromFrame] and [toFrame] on the given tracks (region selection).
+     * Clips inside are removed, clips crossing an edge are trimmed, a clip spanning the whole region is
+     * cut in two. The gap stays (nothing moves). Pieces shorter than the minimum clip length disappear.
+     * [newId] supplies ids for the right-hand pieces of cut clips.
+     */
+    fun deleteRange(project: Project, trackIds: Set<String>, fromFrame: Long, toFrame: Long, newId: () -> String): Project {
+        val from = minOf(fromFrame, toFrame).coerceAtLeast(0)
+        val to = maxOf(fromFrame, toFrame)
+        if (to <= from) return project
+        val min = ProjectLimits.MIN_CLIP_FRAMES
+        val tracks = project.tracks.map { track ->
+            if (track.id !in trackIds) return@map track
+            val clips = track.clips.flatMap { c ->
+                if (c.endFrame <= from || c.startFrame >= to) return@flatMap listOf(c)
+                buildList {
+                    if (c.startFrame < from && from - c.startFrame >= min) {
+                        add(fitFades(c.copy(lengthFrames = from - c.startFrame, fadeOut = Fade(0, c.fadeOut.curve))))
+                    }
+                    if (c.endFrame > to && c.endFrame - to >= min) {
+                        val cut = to - c.startFrame
+                        val keepId = c.startFrame >= from // the left part is gone: the right part keeps the id
+                        add(
+                            fitFades(
+                                c.copy(
+                                    id = if (keepId) c.id else newId(),
+                                    startFrame = to,
+                                    sourceOffsetFrames = c.sourceOffsetFrames + cut,
+                                    lengthFrames = c.endFrame - to,
+                                    fadeIn = Fade(0, c.fadeIn.curve),
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+            track.copy(clips = clips)
+        }
+        return project.copy(tracks = tracks)
+    }
+
     /** Copies a clip and places the copy right after it on the same track. */
     fun duplicateClip(project: Project, clipId: String, newClipId: String): Project {
         val ref = requireClip(project, clipId)

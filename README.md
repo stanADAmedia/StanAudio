@@ -19,9 +19,11 @@
 
 ## Как выглядит
 
-| Проекты | Телефон | Телефон, выбран клип | Удаление дорожки |
+Дизайн — по референсу [docs/DESIGN.md](docs/DESIGN.md): светлая тема по умолчанию, тёмная по системной настройке.
+
+| Проекты | Телефон, выбран клип | Выделена область | Тёмная тема |
 |---|---|---|---|
-| ![](docs/screenshots/projects_compact.png) | ![](docs/screenshots/compact.png) | ![](docs/screenshots/compact_clip.png) | ![](docs/screenshots/compact_delete_track.png) |
+| ![](docs/screenshots/projects_compact.png) | ![](docs/screenshots/compact_clip.png) | ![](docs/screenshots/compact_region.png) | ![](docs/screenshots/compact_dark.png) |
 
 | Телефон горизонтально | Планшет | Проекты на планшете |
 |---|---|---|
@@ -32,7 +34,8 @@
 ## Управление
 
 - **Тап** по линейке или пустому месту — курсор; тап по клипу — выделить.
-- **Свайп** — прокрутка; **щипок** двумя пальцами — масштаб.
+- **Протяжка одним пальцем** — выделить область на задетых дорожках (её можно удалить); по линейке — двигать курсор.
+- **Два пальца** — прокрутка; **щипок** — масштаб.
 - **Долгое нажатие** на клип (с вибрацией) — взять и перенести во времени или на другую дорожку.
 - У выделенного клипа: **ручки по краям** — обрезка, **кружки сверху** — длина фейдов.
 - Магнит в верхней панели — привязка к краям клипов, курсору и сетке.
@@ -94,3 +97,4 @@ cmake -S engine/src/test/cpp -B build-host -G Ninja && cmake --build build-host 
 - [LAME](https://lame.sourceforge.io/) 3.100 — LGPL 2.0+ (`third_party/lame/COPYING`)
 - [libsamplerate](https://libsndfile.github.io/libsamplerate/) 0.2.2 — BSD-2-Clause (`third_party/libsamplerate/COPYING`)
 - [Oboe](https://github.com/google/oboe) — Apache 2.0
+- [Inter](https://rsms.me/inter/) — SIL OFL 1.1 (`third_party/fonts/Inter-OFL.txt`)

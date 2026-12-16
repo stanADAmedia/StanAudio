@@ -9,9 +9,16 @@ import com.stanaudio.core.model.Clip
 import com.stanaudio.core.model.Project
 import com.stanaudio.core.model.ProjectEditor
 
+/** A selected stretch of time on some tracks (one-finger drag on the timeline). */
+data class TimeRegion(val fromFrame: Long, val toFrame: Long, val trackIds: Set<String>) {
+    val start: Long get() = minOf(fromFrame, toFrame)
+    val end: Long get() = maxOf(fromFrame, toFrame)
+}
+
 /** Edits the timeline asks for when a gesture ends. */
 interface TimelineActions {
     fun seek(frame: Long)
+    fun selectRegion(region: TimeRegion?)
     fun selectTrack(trackId: String)
     fun selectClip(clipId: String?)
     fun moveClip(clipId: String, toTrackId: String, startFrame: Long)
@@ -33,6 +40,13 @@ class TimelineController {
 
     var viewport by mutableStateOf<TimelineViewport?>(null)
     var preview by mutableStateOf<Preview?>(null)
+        private set
+
+    /** The region being drawn by a one-finger drag (committed on release). */
+    var regionPreview by mutableStateOf<TimeRegion?>(null)
+        private set
+    private var regionAnchor: Pair<Long, Int>? = null
+    var regionSnapFrame by mutableStateOf<Long?>(null)
         private set
 
     /** True while a dragged finger is near the left/right edge (auto-scroll runs only then). */
@@ -59,7 +73,8 @@ class TimelineController {
     )
 
     private var drag: Drag? = null
-    val isDragging: Boolean get() = drag != null
+    private var lastPointer: Offset = Offset.Zero
+    val isDragging: Boolean get() = drag != null || regionAnchor != null
 
     /** Frames of content to allow scrolling over. */
     val contentFrames: Long get() = project?.let { ProjectEditor.lengthFrames(it) } ?: 0
@@ -70,6 +85,50 @@ class TimelineController {
         drag = Drag(clip, part, v.frameAt(position.x) - clip.startFrame, position)
         update(position)
         return true
+    }
+
+    /** Starts a region selection at [position] (FR: select an area with one finger). */
+    fun beginRegion(position: Offset) {
+        val p = project ?: return
+        val v = viewport ?: return
+        if (p.tracks.isEmpty()) return
+        val lane = lanes.nearestLane(position.y).coerceIn(0, p.tracks.lastIndex)
+        regionAnchor = snapped(v.frameAt(position.x).coerceAtLeast(0), p, v).first to lane
+        updateRegion(position)
+    }
+
+    /** Returns the frame snapped to, when it changed to a new target (for haptic feedback). */
+    fun updateRegion(position: Offset): Long? {
+        val (anchorFrame, anchorLane) = regionAnchor ?: return null
+        val p = project ?: return null
+        val v = viewport ?: return null
+        lastPointer = position
+        nearEdge = position.x < edgePx || position.x > v.widthPx - edgePx
+        val (frame, snap) = snapped(v.frameAt(position.x).coerceAtLeast(0), p, v)
+        val lane = lanes.nearestLane(position.y).coerceIn(0, p.tracks.lastIndex)
+        val ids = p.tracks.subList(minOf(anchorLane, lane), maxOf(anchorLane, lane) + 1).map { it.id }.toSet()
+        val before = regionSnapFrame
+        regionPreview = TimeRegion(anchorFrame, frame, ids)
+        regionSnapFrame = snap
+        return snap.takeIf { it != null && it != before }
+    }
+
+    fun endRegion(commit: Boolean) {
+        val r = regionPreview
+        regionAnchor = null
+        regionPreview = null
+        regionSnapFrame = null
+        nearEdge = false
+        if (commit && r != null) actions.selectRegion(r.takeIf { it.end > it.start })
+    }
+
+    private fun snapped(frame: Long, p: Project, v: TimelineViewport): Pair<Long, Long?> {
+        if (!snapEnabled) return frame to null
+        val snap = Snapper.snap(
+            longArrayOf(frame), Snapper.targets(p, null, cursorFrame),
+            TimelineScale.stepFrames(v.framesPerPx, gridSpacingPx), v.framesFor(snapThresholdPx),
+        )
+        return (frame + snap.delta).coerceAtLeast(0) to snap.snappedTo
     }
 
     /** Returns the frame snapped to, when it changed to a new target (for haptic feedback). */
@@ -134,19 +193,21 @@ class TimelineController {
 
     /** Auto-scroll while dragging near an edge (FR-E5). Returns true if it scrolled. */
     fun autoScroll(maxSpeedPx: Float): Boolean {
-        val d = drag ?: return false
+        val d = drag
+        val inRegion = regionAnchor != null
+        if (d == null && !inRegion) return false
         val v = viewport ?: return false
-        val x = d.lastPosition.x
+        val x = d?.lastPosition?.x ?: lastPointer.x
         val speed = when {
             x < edgePx -> -maxSpeedPx * (1 - x / edgePx).coerceIn(0f, 1f)
             x > v.widthPx - edgePx -> maxSpeedPx * (1 - (v.widthPx - x) / edgePx).coerceIn(0f, 1f)
             else -> 0f
         }
         if (speed == 0f) return false
-        val moved = v.scrolledBy(speed, maxOf(contentFrames, d.clip.endFrame) + v.visibleFrames.toLong())
+        val moved = v.scrolledBy(speed, maxOf(contentFrames, d?.clip?.endFrame ?: 0) + v.visibleFrames.toLong())
         if (moved == v) return false
         viewport = moved
-        update(d.lastPosition)
+        if (d != null) update(d.lastPosition) else updateRegion(lastPointer)
         return true
     }
 

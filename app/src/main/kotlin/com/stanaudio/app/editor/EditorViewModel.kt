@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.stanaudio.app.R
 import com.stanaudio.app.importing.ImportManager
 import com.stanaudio.app.playback.PlaybackController
+import com.stanaudio.app.timeline.TimeRegion
 import com.stanaudio.core.model.FadeCurve
 import com.stanaudio.core.model.Project
 import com.stanaudio.core.model.ProjectEditor
@@ -62,6 +63,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _selectedClipId = MutableStateFlow<String?>(null)
     val selectedClipId: StateFlow<String?> = _selectedClipId.asStateFlow()
+
+    /** Region selected with a one-finger drag; not part of the project or its history. */
+    private val _region = MutableStateFlow<TimeRegion?>(null)
+    val region: StateFlow<TimeRegion?> = _region.asStateFlow()
 
     /** Magnetic snapping on/off (FR-E4); a view setting, not part of the project. */
     private val _snapEnabled = MutableStateFlow(true)
@@ -182,6 +187,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         session = ProjectSession(clean)
         _selectedTrackId.value = clean.tracks.firstOrNull()?.id
         _selectedClipId.value = null
+        _region.value = null
         _peaks.value = emptyMap()
         _missingAssets.value = emptySet()
         playback.seek(0)
@@ -196,6 +202,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         _project.value = null
         _history.value = false to false
         _selectedClipId.value = null
+        _region.value = null
         _peaks.value = emptyMap()
         playback.sync(blank) // unmaps the asset files
         refreshProjects()
@@ -249,7 +256,20 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- Clips (TRD 4.4) ------------------------------------------------------------------
 
+    fun selectRegion(region: TimeRegion?) {
+        _region.value = region
+        if (region != null) _selectedClipId.value = null
+    }
+
+    /** Deletes the audio inside the selected region on its tracks (undoable). */
+    fun deleteRegion() {
+        val r = _region.value ?: return
+        _region.value = null
+        launchEdit { ProjectEditor.deleteRange(it, r.trackIds, r.start, r.end) { UUID.randomUUID().toString() } }
+    }
+
     fun selectClip(clipId: String?) {
+        if (clipId != null) _region.value = null
         _selectedClipId.value = clipId
         val p = _project.value ?: return
         if (clipId != null) ProjectEditor.findClip(p, clipId)?.let { _selectedTrackId.value = it.track.id }

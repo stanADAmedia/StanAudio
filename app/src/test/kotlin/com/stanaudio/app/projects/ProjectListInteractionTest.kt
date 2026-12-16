@@ -46,7 +46,7 @@ class ProjectListInteractionTest {
     }
 
     private fun show() {
-        compose.setContent { StanAudioTheme(darkTheme = true) { ProjectListScreen(projects, { "Project 4" }, actions) } }
+        compose.setContent { StanAudioTheme(darkTheme = false) { ProjectListScreen(projects, { "Project 4" }, actions) } }
     }
 
     @Test

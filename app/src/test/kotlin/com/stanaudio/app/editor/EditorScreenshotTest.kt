@@ -22,9 +22,9 @@ class EditorScreenshotTest {
 
     @get:Rule val compose = createComposeRule()
 
-    private fun shoot(name: String, layout: EditorLayout, selected: String?) {
+    private fun shoot(name: String, layout: EditorLayout, selected: String?, dark: Boolean = false, state: EditorUiState = EditorFixtures.state(selected)) {
         compose.setContent {
-            StanAudioTheme(darkTheme = true) { EditorScreen(EditorFixtures.state(selected), layout, RecordingActions()) }
+            StanAudioTheme(darkTheme = dark) { EditorScreen(state, layout, RecordingActions()) }
         }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
@@ -35,6 +35,15 @@ class EditorScreenshotTest {
     @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun compactWithSelectedClip() = shoot("compact_clip", EditorLayout.COMPACT, selected = "c3")
 
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun compactWithRegion() = shoot(
+        "compact_region", EditorLayout.COMPACT, null,
+        state = EditorFixtures.state(region = com.stanaudio.app.timeline.TimeRegion(3 * 44_100L, 9 * 44_100L, setOf("t2", "t3")), playing = true),
+    )
+
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun compactDark() = shoot("compact_dark", EditorLayout.COMPACT, selected = "c3", dark = true)
+
     @Test @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
     fun mediumPhoneLandscape() = shoot("medium_clip", EditorLayout.MEDIUM, selected = "c4")
 
@@ -42,7 +51,7 @@ class EditorScreenshotTest {
     fun undoAndTrackSheet() {
         val actions = RecordingActions()
         compose.setContent {
-            StanAudioTheme(darkTheme = true) { EditorScreen(EditorFixtures.state(), EditorLayout.COMPACT, actions) }
+            StanAudioTheme(darkTheme = false) { EditorScreen(EditorFixtures.state(), EditorLayout.COMPACT, actions) }
         }
         compose.onNodeWithContentDescription("Undo").performClick()
         compose.onNodeWithText("Bass").performClick() // opens the track sheet

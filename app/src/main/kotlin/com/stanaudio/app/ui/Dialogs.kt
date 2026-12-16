@@ -14,6 +14,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.stanaudio.app.R
 import com.stanaudio.core.model.ProjectEditor
+import com.stanaudio.app.ui.theme.Stan
+import androidx.compose.ui.unit.dp
 
 /** Asks for a name (new project, rename). The whole initial text is selected. */
 @Composable
@@ -23,6 +25,8 @@ fun NameDialog(title: String, initial: String, confirmLabel: String, onConfirm: 
     }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Stan.colors.card,
+        tonalElevation = 0.dp,
         title = { Text(title) },
         text = {
             OutlinedTextField(
@@ -44,6 +48,8 @@ fun NameDialog(title: String, initial: String, confirmLabel: String, onConfirm: 
 fun ConfirmDialog(title: String, message: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Stan.colors.card,
+        tonalElevation = 0.dp,
         title = { Text(title) },
         text = { Text(message) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },

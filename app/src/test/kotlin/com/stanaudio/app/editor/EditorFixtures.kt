@@ -64,7 +64,12 @@ object EditorFixtures {
         "vox" to peaks(12 * SR, 3),
     )
 
-    fun state(selectedClipId: String? = null, playhead: Long = 6 * SR) = EditorUiState(
+    fun state(
+        selectedClipId: String? = null,
+        playhead: Long = 6 * SR,
+        region: com.stanaudio.app.timeline.TimeRegion? = null,
+        playing: Boolean = false,
+    ) = EditorUiState(
         project = project,
         selectedTrackId = "t2",
         selectedClipId = selectedClipId,
@@ -72,10 +77,11 @@ object EditorFixtures {
         canSplit = true,
         peaks = allPeaks,
         jobs = emptyList(),
-        transport = PlaybackController.State(playing = false, positionFrames = playhead, lengthFrames = 20 * SR),
+        transport = PlaybackController.State(playing = playing, positionFrames = playhead, lengthFrames = 20 * SR),
         meters = floatArrayOf(0.7f, 0.5f, 0.9f, 0f, 0f, 0.85f),
         canUndo = true,
         canRedo = false,
+        region = region,
     )
 }
 
@@ -90,6 +96,9 @@ class RecordingActions : EditorActions {
     override fun renameProject(name: String) = log("renameProject $name")
     override fun renameTrack(trackId: String, name: String) = log("renameTrack $trackId $name")
     override fun deleteTrack(trackId: String) = log("deleteTrack $trackId")
+    override fun deleteRegion() = log("deleteRegion")
+    override fun selectRegion(region: com.stanaudio.app.timeline.TimeRegion?) =
+        log("region " + (region?.let { "${it.start} ${it.end} ${it.trackIds.sorted()}" } ?: "null"))
     override fun addTrack() = log("addTrack")
     override fun cancelImport(jobId: String) = log("cancelImport $jobId")
     override fun setTrackGain(trackId: String, gainDb: Double) = log("trackGain $trackId $gainDb")

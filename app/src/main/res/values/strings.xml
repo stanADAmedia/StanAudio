@@ -38,7 +38,7 @@
     <string name="curve_linear">Lin</string>
     <string name="curve_log">Log</string>
     <string name="curve_s">S</string>
-    <string name="select_clip_hint">Tap a clip to edit it. Long-press a clip to move it.</string>
+    <string name="select_clip_hint">Tap a clip to edit it. Hold a clip to move it. Drag with one finger to select an area, with two fingers to scroll.</string>
     <string name="timeline_description">Timeline. Tracks: %1$d, clips: %2$d</string>
     <string name="action_back">Back to projects</string>
     <string name="action_undo">Undo</string>
@@ -70,4 +70,7 @@
         <item quantity="one">%d clip</item>
         <item quantity="other">%d clips</item>
     </plurals>
+    <string name="region_title">Selected area</string>
+    <string name="action_delete_region">Delete in area</string>
+    <string name="action_clear_selection">Clear selection</string>
 </resources>

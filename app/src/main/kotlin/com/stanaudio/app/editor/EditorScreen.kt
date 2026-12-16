@@ -1,5 +1,6 @@
 package com.stanaudio.app.editor
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,13 +20,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,7 +55,9 @@ import com.stanaudio.app.importing.ImportManager.Phase
 import com.stanaudio.app.playback.PlaybackController
 import com.stanaudio.app.timeline.Timeline
 import com.stanaudio.app.timeline.TimelineController
+import com.stanaudio.app.timeline.TimeRegion
 import com.stanaudio.app.ui.EditorLayout
+import com.stanaudio.app.ui.theme.Stan
 import com.stanaudio.app.ui.NameDialog
 import com.stanaudio.app.ui.TransportIcons
 import com.stanaudio.app.ui.formatTime
@@ -78,6 +82,7 @@ data class EditorUiState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val missingAssetIds: Set<String> = emptySet(),
+    val region: TimeRegion? = null,
 )
 
 private val RulerHeight = 28.dp
@@ -122,42 +127,46 @@ fun EditorScreen(state: EditorUiState, layout: EditorLayout, actions: EditorActi
 
     when (layout) {
         EditorLayout.COMPACT -> Scaffold(
+            containerColor = Stan.colors.canvas,
             topBar = { CompactTopBar(project.name, state, actions, onRename) },
             bottomBar = { TransportBar(state, project, actions, Modifier.navigationBarsPadding()) },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 Workspace(Modifier.weight(1f))
-                HorizontalDivider()
-                if (selectedClip != null) {
-                    ClipPanel(selectedClip, clipName, state.canSplit, compact = true, actions = actions)
-                } else {
-                    MasterStrip(project.masterGainDb, state.meters.getOrElse(PlaybackEngine.MASTER) { 0f }, actions)
+                HorizontalDivider(color = Stan.colors.hairline)
+                Surface(color = Stan.colors.card) {
+                    when {
+                        state.region != null -> RegionPanel(state.region, actions, Modifier.fillMaxWidth())
+                        selectedClip != null -> ClipPanel(selectedClip, clipName, state.canSplit, compact = true, actions = actions)
+                        else -> MasterStrip(project.masterGainDb, state.meters.getOrElse(PlaybackEngine.MASTER) { 0f }, actions)
+                    }
                 }
                 ImportJobs(state.jobs, actions, Modifier.padding(horizontal = 8.dp))
                 OutputError(state.transport)
             }
         }
-        EditorLayout.MEDIUM, EditorLayout.EXPANDED -> Surface(Modifier.fillMaxSize()) {
+        EditorLayout.MEDIUM, EditorLayout.EXPANDED -> Surface(Modifier.fillMaxSize(), color = Stan.colors.canvas) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 TransportBar(state, project, actions, Modifier, showTitle = true, onRename = onRename)
-                HorizontalDivider()
+                HorizontalDivider(color = Stan.colors.hairline)
                 Row(Modifier.weight(1f)) {
                     Workspace(Modifier.weight(1f).fillMaxHeight())
-                    VerticalDivider()
+                    VerticalDivider(color = Stan.colors.hairline)
                     Column(
                         Modifier
                             .width(if (layout == EditorLayout.EXPANDED) 320.dp else 240.dp)
                             .fillMaxHeight()
+                            .background(Stan.colors.card)
                             .verticalScroll(rememberScrollState()),
                     ) {
-                        if (layout == EditorLayout.EXPANDED || selectedClip == null) {
+                        if (layout == EditorLayout.EXPANDED || (selectedClip == null && state.region == null)) {
                             MasterStrip(project.masterGainDb, state.meters.getOrElse(PlaybackEngine.MASTER) { 0f }, actions)
-                            HorizontalDivider()
+                            HorizontalDivider(color = Stan.colors.hairline)
                         }
-                        if (selectedClip != null) {
-                            ClipPanel(selectedClip, clipName, state.canSplit, compact = false, actions = actions)
-                        } else {
-                            SelectClipHint()
+                        when {
+                            state.region != null -> RegionPanel(state.region, actions)
+                            selectedClip != null -> ClipPanel(selectedClip, clipName, state.canSplit, compact = false, actions = actions)
+                            else -> SelectClipHint()
                         }
                         ImportJobs(state.jobs, actions, Modifier.padding(8.dp))
                         OutputError(state.transport)
@@ -193,6 +202,7 @@ private fun TimelineWorkspace(
                 playing = state.transport.playing,
                 selectedTrackId = state.selectedTrackId,
                 selectedClipId = state.selectedClipId,
+                region = state.region,
                 snapEnabled = state.snapEnabled,
                 missingAssetIds = state.missingAssetIds,
                 laneHeight = laneHeight,
@@ -210,7 +220,7 @@ private fun TimelineWorkspace(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(stringResource(R.string.empty_project_hint), style = MaterialTheme.typography.bodyLarge)
-                Button(onClick = actions::import) { Text(stringResource(R.string.action_import)) }
+                ActionButton(stringResource(R.string.action_import), actions::import)
             }
         }
     }
@@ -220,6 +230,7 @@ private fun TimelineWorkspace(
 @Composable
 private fun CompactTopBar(title: String, state: EditorUiState, actions: EditorActions, onRename: () -> Unit) {
     TopAppBar(
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Stan.colors.canvas),
         navigationIcon = { BackButton(actions) },
         title = { ProjectTitle(title, onRename) },
         actions = {
@@ -260,7 +271,7 @@ private fun SnapToggle(enabled: Boolean, actions: EditorActions) {
         Icon(
             TransportIcons.Magnet,
             stringResource(R.string.action_snap),
-            tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (enabled) Stan.colors.ink else Stan.colors.muted.copy(alpha = 0.6f),
         )
     }
 }
@@ -279,7 +290,7 @@ private fun TransportBar(
     onRename: () -> Unit = {},
 ) {
     val transport = state.transport
-    Surface(tonalElevation = 3.dp, modifier = modifier) {
+    Surface(color = Stan.colors.canvas, modifier = modifier) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -291,7 +302,11 @@ private fun TransportBar(
                 UndoRedo(state, actions)
             }
             IconButton(onClick = actions::toStart) { Icon(TransportIcons.ToStart, stringResource(R.string.action_to_start)) }
-            FilledIconButton(onClick = actions::togglePlay, modifier = Modifier.size(52.dp)) {
+            FilledIconButton(
+                onClick = actions::togglePlay,
+                modifier = Modifier.size(52.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Stan.colors.action, contentColor = Stan.colors.onAction),
+            ) {
                 Icon(
                     if (transport.playing) TransportIcons.Pause else TransportIcons.Play,
                     stringResource(if (transport.playing) R.string.action_pause else R.string.action_play),
@@ -319,7 +334,7 @@ private fun TransportBar(
 
 @Composable
 private fun MasterStrip(gainDb: Double, meter: Float, actions: EditorActions) {
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.master), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             LevelMeter(meter, Modifier.width(120.dp).height(6.dp))
@@ -345,7 +360,7 @@ private fun OutputError(transport: PlaybackController.State) {
 
 @Composable
 private fun ImportJobRow(job: ImportJob, onCancel: () -> Unit) {
-    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Surface(shape = RoundedCornerShape(4.dp), color = Stan.colors.card) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(job.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)

@@ -37,7 +37,7 @@
     <string name="curve_linear">Лин.</string>
     <string name="curve_log">Лог.</string>
     <string name="curve_s">S</string>
-    <string name="select_clip_hint">Нажмите на клип, чтобы изменить его. Удерживайте клип, чтобы переместить.</string>
+    <string name="select_clip_hint">Нажмите на клип, чтобы изменить его. Удерживайте клип, чтобы переместить. Проведите одним пальцем — выделить область, двумя — прокрутка.</string>
     <string name="timeline_description">Таймлайн: дорожек %1$d, клипов %2$d</string>
     <string name="action_back">К списку проектов</string>
     <string name="action_undo">Отменить</string>
@@ -75,4 +75,7 @@
         <item quantity="many">%d клипов</item>
         <item quantity="other">%d клипа</item>
     </plurals>
+    <string name="region_title">Выделенная область</string>
+    <string name="action_delete_region">Удалить в области</string>
+    <string name="action_clear_selection">Снять выделение</string>
 </resources>

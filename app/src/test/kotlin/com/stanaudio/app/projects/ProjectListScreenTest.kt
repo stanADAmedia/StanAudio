@@ -39,7 +39,7 @@ class ProjectListScreenTest {
     )
 
     private fun show(list: List<ProjectStore.Summary>? = projects) {
-        compose.setContent { StanAudioTheme(darkTheme = true) { ProjectListScreen(list, { "Project 4" }, actions) } }
+        compose.setContent { StanAudioTheme(darkTheme = false) { ProjectListScreen(list, { "Project 4" }, actions) } }
     }
 
     @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi")
