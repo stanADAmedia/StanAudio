@@ -14,4 +14,15 @@
     <string name="import_error_too_long">Файл длиннее 60 минут</string>
     <string name="import_error_space">Недостаточно свободного места на устройстве</string>
     <string name="import_error_io">Не удалось прочитать файл</string>
+    <string name="action_play">Воспроизвести</string>
+    <string name="action_pause">Пауза</string>
+    <string name="action_stop">Стоп</string>
+    <string name="action_to_start">В начало</string>
+    <string name="action_mute">Заглушить</string>
+    <string name="action_solo">Соло</string>
+    <string name="volume_of">Громкость: %1$s</string>
+    <string name="pan_of">Панорама: %1$s</string>
+    <string name="master">Мастер</string>
+    <string name="master_volume">Мастер-громкость</string>
+    <string name="playback_error">Не удалось открыть аудиовыход</string>
 </resources>

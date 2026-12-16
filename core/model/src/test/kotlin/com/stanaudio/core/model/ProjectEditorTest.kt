@@ -41,6 +41,20 @@ class ProjectEditorTest {
     }
 
     @Test
+    fun trackAndMasterParametersAreClamped() {
+        var p = ProjectEditor.setTrackGain(empty, "t1", 20.0)
+        assertEquals(6.0, p.tracks[0].gainDb, 0.0)
+        p = ProjectEditor.setTrackGain(p, "t1", -500.0)
+        assertEquals(ProjectLimits.MIN_GAIN_DB, p.tracks[0].gainDb, 0.0)
+        p = ProjectEditor.setTrackPan(p, "t1", -3.0)
+        assertEquals(-1.0, p.tracks[0].pan, 0.0)
+        p = ProjectEditor.setTrackMute(ProjectEditor.setTrackSolo(p, "t1", true), "t1", true)
+        assertTrue(p.tracks[0].mute && p.tracks[0].solo)
+        assertEquals(6.0, ProjectEditor.setMasterGain(p, 9.0).masterGainDb, 0.0)
+        assertTrue(runCatching { ProjectEditor.setTrackPan(p, "nope", 0.0) }.isFailure)
+    }
+
+    @Test
     fun negativeStartIsClampedToZero() {
         val p = ProjectEditor.addClip(ProjectEditor.addAsset(empty, asset), "t1", "c1", "a1", startFrame = -10)
         assertEquals(0L, p.tracks[0].clips[0].startFrame)

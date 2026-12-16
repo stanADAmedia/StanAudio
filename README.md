@@ -11,7 +11,7 @@
 |---|---|
 | M0. Каркас: Gradle, Compose, NDK/CMake, Oboe, LAME, CI | ✅ |
 | M1. Импорт и конвертация | ✅ |
-| M2. Аудиодвижок | — |
+| M2. Аудиодвижок | ✅ |
 | M3. Таймлайн | — |
 | M4. Проекты | — |
 | M5. Экспорт | — |
@@ -60,7 +60,7 @@ adb install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
 cmake -S engine/src/test/cpp -B build-host -G Ninja && cmake --build build-host && ctest --test-dir build-host
 ```
 
-Тесты импорта MP3/WAV/M4A через MediaCodec (нужен эмулятор или телефон по USB):
+Тесты импорта MP3/WAV/M4A через MediaCodec и воспроизведения через Oboe (нужен эмулятор или телефон по USB):
 
 ```bash
 ./gradlew :engine:connectedDebugAndroidTest

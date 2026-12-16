@@ -15,4 +15,15 @@
     <string name="import_error_too_long">The file is longer than 60 minutes</string>
     <string name="import_error_space">Not enough free space on the device</string>
     <string name="import_error_io">Could not read the file</string>
+    <string name="action_play">Play</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_to_start">To start</string>
+    <string name="action_mute">Mute</string>
+    <string name="action_solo">Solo</string>
+    <string name="volume_of">Volume of %1$s</string>
+    <string name="pan_of">Pan of %1$s</string>
+    <string name="master">Master</string>
+    <string name="master_volume">Master volume</string>
+    <string name="playback_error">Could not open the audio output</string>
 </resources>

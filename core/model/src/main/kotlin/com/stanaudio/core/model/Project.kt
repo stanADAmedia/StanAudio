@@ -9,6 +9,11 @@ object ProjectLimits {
     const val SAMPLE_RATE = 44_100
     const val CHANNELS = 2
     const val SCHEMA_VERSION = 1
+
+    /** Gains at or below this are silence ("−∞" on the faders); matches the engine's kSilenceDb. */
+    const val MIN_GAIN_DB = -96.0
+    const val MAX_TRACK_GAIN_DB = 6.0 // FR-T4, FR-T6
+    const val MAX_CLIP_GAIN_DB = 12.0 // FR-E10c
 }
 
 /** Root of `project.json` (TRD 6.2). All positions and lengths are in frames at [sampleRate]. */

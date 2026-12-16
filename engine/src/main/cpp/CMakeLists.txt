@@ -15,9 +15,10 @@ add_subdirectory(core)
 find_package(oboe REQUIRED CONFIG)
 
 add_library(stanaudio SHARED
-    jni/AudioOutput.cpp
     jni/EngineJni.cpp
-    jni/ImportJni.cpp)
+    jni/ImportJni.cpp
+    jni/PlaybackEngine.cpp
+    jni/PlaybackJni.cpp)
 target_compile_options(stanaudio PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(stanaudio PRIVATE stanaudio_core oboe::oboe log)
 # 16 KB page size support (required on Android 15+ devices that use it).

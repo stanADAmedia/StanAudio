@@ -21,8 +21,9 @@ add_subdirectory(${REPO_ROOT}/third_party/lame ${CMAKE_BINARY_DIR}/lame)
 add_subdirectory(${REPO_ROOT}/third_party/libsamplerate ${CMAKE_BINARY_DIR}/libsamplerate)
 add_subdirectory(${REPO_ROOT}/engine/src/main/cpp/core ${CMAKE_BINARY_DIR}/core)
 
-add_executable(engine_tests DspTest.cpp ImportConverterTest.cpp Mp3EncoderTest.cpp)
-target_link_libraries(engine_tests PRIVATE stanaudio_core GTest::gtest_main)
+add_executable(engine_tests DspTest.cpp ImportConverterTest.cpp MixerTest.cpp Mp3EncoderTest.cpp)
+find_package(Threads REQUIRED)
+target_link_libraries(engine_tests PRIVATE stanaudio_core GTest::gtest_main Threads::Threads)
 
 enable_testing()
 include(GoogleTest)
