@@ -15,7 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.stanaudio.app.editor.EditorActions
+import com.stanaudio.app.editor.EditorUiState
+import com.stanaudio.app.editor.ViewModelEditorActions
 import com.stanaudio.app.editor.EditorScreen
 import com.stanaudio.app.editor.EditorViewModel
 import com.stanaudio.app.ui.editorLayoutFor
@@ -34,6 +35,8 @@ class MainActivity : ComponentActivity() {
             val windowSize = calculateWindowSizeClass(this)
             val project by viewModel.project.collectAsStateWithLifecycle()
             val selectedTrack by viewModel.selectedTrackId.collectAsStateWithLifecycle()
+            val selectedClip by viewModel.selectedClipId.collectAsStateWithLifecycle()
+            val snap by viewModel.snapEnabled.collectAsStateWithLifecycle()
             val peaks by viewModel.peaks.collectAsStateWithLifecycle()
             val jobs by viewModel.imports.jobs.collectAsStateWithLifecycle()
             val transport by viewModel.playback.state.collectAsStateWithLifecycle()
@@ -41,34 +44,20 @@ class MainActivity : ComponentActivity() {
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
                 viewModel.importUris(uris)
             }
-            val actions = remember(picker) {
-                object : EditorActions {
-                    override fun import() = picker.launch(AUDIO_MIME_TYPES)
-                    override fun addTrack() = viewModel.addTrack()
-                    override fun selectTrack(trackId: String) = viewModel.selectTrack(trackId)
-                    override fun cancelImport(jobId: String) = viewModel.cancelImport(jobId)
-                    override fun setTrackGain(trackId: String, gainDb: Double) { viewModel.setTrackGain(trackId, gainDb) }
-                    override fun setTrackPan(trackId: String, pan: Double) { viewModel.setTrackPan(trackId, pan) }
-                    override fun setTrackMute(trackId: String, mute: Boolean) { viewModel.setTrackMute(trackId, mute) }
-                    override fun setTrackSolo(trackId: String, solo: Boolean) { viewModel.setTrackSolo(trackId, solo) }
-                    override fun setMasterGain(gainDb: Double) { viewModel.setMasterGain(gainDb) }
-                    override fun togglePlay() = viewModel.togglePlay()
-                    override fun stop() = viewModel.stop()
-                    override fun toStart() = viewModel.toStart()
-                    override fun seek(frame: Long) = viewModel.seek(frame)
-                }
-            }
+            val actions = remember(picker) { ViewModelEditorActions(viewModel) { picker.launch(AUDIO_MIME_TYPES) } }
+            val state = EditorUiState(
+                project = project,
+                selectedTrackId = selectedTrack,
+                selectedClipId = selectedClip,
+                snapEnabled = snap,
+                canSplit = project?.let { viewModel.canSplitAtCursor(it, transport.positionFrames) } ?: false,
+                peaks = peaks,
+                jobs = jobs,
+                transport = transport,
+                meters = meters,
+            )
             StanAudioTheme {
-                EditorScreen(
-                    project = project,
-                    selectedTrackId = selectedTrack,
-                    peaks = peaks,
-                    jobs = jobs,
-                    transport = transport,
-                    meters = meters,
-                    layout = editorLayoutFor(windowSize.widthSizeClass),
-                    actions = actions,
-                )
+                EditorScreen(state, editorLayoutFor(windowSize.widthSizeClass), actions)
             }
         }
     }

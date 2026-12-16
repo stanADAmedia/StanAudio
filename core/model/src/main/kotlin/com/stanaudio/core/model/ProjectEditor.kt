@@ -66,6 +66,154 @@ object ProjectEditor {
         return project.copy(tracks = tracks)
     }
 
+    // --- Clips (FR-E2 … FR-E10e) ------------------------------------------------------------------
+
+    data class ClipRef(val trackIndex: Int, val clipIndex: Int, val track: Track, val clip: Clip)
+
+    fun findClip(project: Project, clipId: String): ClipRef? {
+        project.tracks.forEachIndexed { t, track ->
+            val c = track.clips.indexOfFirst { it.id == clipId }
+            if (c >= 0) return ClipRef(t, c, track, track.clips[c])
+        }
+        return null
+    }
+
+    private fun requireClip(project: Project, clipId: String) =
+        findClip(project, clipId) ?: throw EditException("unknown clip $clipId")
+
+    private fun assetLength(project: Project, clip: Clip): Long =
+        project.assets.firstOrNull { it.id == clip.assetId }?.lengthFrames ?: throw EditException("unknown asset ${clip.assetId}")
+
+    private fun topZ(track: Track) = (track.clips.maxOfOrNull { it.zOrder } ?: -1) + 1
+
+    private fun replaceClip(project: Project, ref: ClipRef, clip: Clip): Project {
+        val clips = ref.track.clips.toMutableList()
+        clips[ref.clipIndex] = clip
+        val tracks = project.tracks.toMutableList()
+        tracks[ref.trackIndex] = ref.track.copy(clips = clips)
+        return project.copy(tracks = tracks)
+    }
+
+    /** Shortens fades so that fadeIn + fadeOut fits into the clip (fade-in shrinks first). */
+    private fun fitFades(clip: Clip): Clip {
+        val out = clip.fadeOut.lengthFrames.coerceIn(0, clip.lengthFrames)
+        val inn = clip.fadeIn.lengthFrames.coerceIn(0, clip.lengthFrames - out)
+        return clip.copy(fadeIn = clip.fadeIn.copy(lengthFrames = inn), fadeOut = clip.fadeOut.copy(lengthFrames = out))
+    }
+
+    /** Moves a clip in time and/or to another track; it lands on top of clips it overlaps. */
+    fun moveClip(project: Project, clipId: String, toTrackId: String, startFrame: Long): Project {
+        val ref = requireClip(project, clipId)
+        val targetIndex = project.tracks.indexOfFirst { it.id == toTrackId }
+        if (targetIndex < 0) throw EditException("unknown track $toTrackId")
+        val tracks = project.tracks.toMutableList()
+        tracks[ref.trackIndex] = ref.track.copy(clips = ref.track.clips.filterNot { it.id == clipId })
+        val target = tracks[targetIndex]
+        val moved = ref.clip.copy(startFrame = startFrame.coerceAtLeast(0), zOrder = topZ(target))
+        tracks[targetIndex] = target.copy(clips = target.clips + moved)
+        return project.copy(tracks = tracks)
+    }
+
+    /** Moves the clip's left edge to [startFrame] without moving its audio (FR-E10a). */
+    fun trimClipStart(project: Project, clipId: String, startFrame: Long): Project {
+        val ref = requireClip(project, clipId)
+        val c = ref.clip
+        val minDelta = maxOf(-c.sourceOffsetFrames, -c.startFrame)
+        val maxDelta = c.lengthFrames - ProjectLimits.MIN_CLIP_FRAMES
+        val delta = (startFrame - c.startFrame).coerceIn(minDelta, maxOf(minDelta, maxDelta))
+        val trimmed = c.copy(
+            startFrame = c.startFrame + delta,
+            sourceOffsetFrames = c.sourceOffsetFrames + delta,
+            lengthFrames = c.lengthFrames - delta,
+        )
+        return replaceClip(project, ref, fitFades(trimmed))
+    }
+
+    /** Moves the clip's right edge to [endFrame] (FR-E10a). */
+    fun trimClipEnd(project: Project, clipId: String, endFrame: Long): Project {
+        val ref = requireClip(project, clipId)
+        val c = ref.clip
+        val maxLength = assetLength(project, c) - c.sourceOffsetFrames
+        val length = (endFrame - c.startFrame).coerceIn(minOf(ProjectLimits.MIN_CLIP_FRAMES, maxLength), maxLength)
+        return replaceClip(project, ref, fitFades(c.copy(lengthFrames = length)))
+    }
+
+    /** True if [frame] is far enough inside the clip for both parts to be at least the minimum length. */
+    fun canSplit(clip: Clip, frame: Long) =
+        frame >= clip.startFrame + ProjectLimits.MIN_CLIP_FRAMES && frame <= clip.endFrame - ProjectLimits.MIN_CLIP_FRAMES
+
+    /**
+     * Cuts a clip at [frame] into two independent clips (FR-E10b). Both keep the clip gain;
+     * the fade-in stays on the left part, the fade-out on the right part.
+     */
+    fun splitClip(project: Project, clipId: String, frame: Long, newClipId: String): Project {
+        val ref = requireClip(project, clipId)
+        val c = ref.clip
+        if (!canSplit(c, frame)) throw EditException("cannot split clip $clipId at $frame")
+        val leftLength = frame - c.startFrame
+        val left = fitFades(c.copy(lengthFrames = leftLength, fadeOut = Fade(0, c.fadeOut.curve)))
+        val right = fitFades(
+            c.copy(
+                id = newClipId,
+                startFrame = frame,
+                sourceOffsetFrames = c.sourceOffsetFrames + leftLength,
+                lengthFrames = c.lengthFrames - leftLength,
+                fadeIn = Fade(0, c.fadeIn.curve),
+            ),
+        )
+        val clips = ref.track.clips.toMutableList()
+        clips[ref.clipIndex] = left
+        clips.add(ref.clipIndex + 1, right)
+        val tracks = project.tracks.toMutableList()
+        tracks[ref.trackIndex] = ref.track.copy(clips = clips)
+        return project.copy(tracks = tracks)
+    }
+
+    /** Copies a clip and places the copy right after it on the same track. */
+    fun duplicateClip(project: Project, clipId: String, newClipId: String): Project {
+        val ref = requireClip(project, clipId)
+        val copy = ref.clip.copy(id = newClipId, startFrame = ref.clip.endFrame, zOrder = topZ(ref.track))
+        return replaceTrackClips(project, ref, ref.track.clips + copy)
+    }
+
+    fun deleteClip(project: Project, clipId: String): Project {
+        val ref = requireClip(project, clipId)
+        return replaceTrackClips(project, ref, ref.track.clips.filterNot { it.id == clipId })
+    }
+
+    fun setClipGain(project: Project, clipId: String, gainDb: Double): Project {
+        val ref = requireClip(project, clipId)
+        val gain = gainDb.coerceIn(ProjectLimits.MIN_GAIN_DB, ProjectLimits.MAX_CLIP_GAIN_DB)
+        return replaceClip(project, ref, ref.clip.copy(gainDb = gain))
+    }
+
+    /** Sets the fade-in length (frames); it is limited so that both fades fit into the clip. */
+    fun setFadeIn(project: Project, clipId: String, lengthFrames: Long, curve: FadeCurve? = null): Project {
+        val ref = requireClip(project, clipId)
+        val c = ref.clip
+        val length = lengthFrames.coerceIn(0, c.lengthFrames - c.fadeOut.lengthFrames)
+        return replaceClip(project, ref, c.copy(fadeIn = Fade(length, curve ?: c.fadeIn.curve)))
+    }
+
+    fun setFadeOut(project: Project, clipId: String, lengthFrames: Long, curve: FadeCurve? = null): Project {
+        val ref = requireClip(project, clipId)
+        val c = ref.clip
+        val length = lengthFrames.coerceIn(0, c.lengthFrames - c.fadeIn.lengthFrames)
+        return replaceClip(project, ref, c.copy(fadeOut = Fade(length, curve ?: c.fadeOut.curve)))
+    }
+
+    fun resetFades(project: Project, clipId: String): Project {
+        val ref = requireClip(project, clipId)
+        val c = ref.clip
+        return replaceClip(project, ref, c.copy(fadeIn = Fade(0, c.fadeIn.curve), fadeOut = Fade(0, c.fadeOut.curve)))
+    }
+
+    private fun replaceTrackClips(project: Project, ref: ClipRef, clips: List<Clip>): Project {
+        val tracks = project.tracks.toMutableList()
+        tracks[ref.trackIndex] = ref.track.copy(clips = clips)
+        return project.copy(tracks = tracks)
+    }
+
     /** End of the last clip on the project, in frames (0 for an empty project). */
     fun lengthFrames(project: Project): Long =
         project.tracks.maxOfOrNull { track -> track.clips.maxOfOrNull { it.endFrame } ?: 0L } ?: 0L

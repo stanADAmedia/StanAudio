@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.stanaudio.app.R
 import com.stanaudio.app.importing.ImportManager
 import com.stanaudio.app.playback.PlaybackController
+import com.stanaudio.core.model.FadeCurve
 import com.stanaudio.core.model.Project
 import com.stanaudio.core.model.ProjectEditor
 import com.stanaudio.core.model.ProjectStore
@@ -43,6 +44,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _selectedTrackId = MutableStateFlow<String?>(null)
     val selectedTrackId: StateFlow<String?> = _selectedTrackId.asStateFlow()
+
+    private val _selectedClipId = MutableStateFlow<String?>(null)
+    val selectedClipId: StateFlow<String?> = _selectedClipId.asStateFlow()
+
+    /** Magnetic snapping on/off (FR-E4); a view setting, not part of the project. */
+    private val _snapEnabled = MutableStateFlow(true)
+    val snapEnabled: StateFlow<Boolean> = _snapEnabled.asStateFlow()
 
     private val _peaks = MutableStateFlow<Map<String, Peaks>>(emptyMap())
     val peaks: StateFlow<Map<String, Peaks>> = _peaks.asStateFlow()
@@ -82,6 +90,75 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun setTrackMute(trackId: String, mute: Boolean) = launchEdit { ProjectEditor.setTrackMute(it, trackId, mute) }
     fun setTrackSolo(trackId: String, solo: Boolean) = launchEdit { ProjectEditor.setTrackSolo(it, trackId, solo) }
     fun setMasterGain(gainDb: Double) = launchEdit { ProjectEditor.setMasterGain(it, gainDb) }
+
+    // --- Clips (TRD 4.4) ----------------------------------------------------------------------
+
+    fun selectClip(clipId: String?) {
+        _selectedClipId.value = clipId
+        val p = _project.value ?: return
+        if (clipId != null) ProjectEditor.findClip(p, clipId)?.let { _selectedTrackId.value = it.track.id }
+    }
+
+    fun setSnapEnabled(enabled: Boolean) {
+        _snapEnabled.value = enabled
+    }
+
+    fun moveClip(clipId: String, toTrackId: String, startFrame: Long) {
+        _selectedTrackId.value = toTrackId
+        launchEdit { ProjectEditor.moveClip(it, clipId, toTrackId, startFrame) }
+    }
+
+    fun trimClipStart(clipId: String, startFrame: Long) = launchEdit { ProjectEditor.trimClipStart(it, clipId, startFrame) }
+    fun trimClipEnd(clipId: String, endFrame: Long) = launchEdit { ProjectEditor.trimClipEnd(it, clipId, endFrame) }
+    fun setFadeIn(clipId: String, lengthFrames: Long) = launchEdit { ProjectEditor.setFadeIn(it, clipId, lengthFrames) }
+    fun setFadeOut(clipId: String, lengthFrames: Long) = launchEdit { ProjectEditor.setFadeOut(it, clipId, lengthFrames) }
+    fun setFadeInCurve(clipId: String, curve: FadeCurve) = launchEdit { p ->
+        ProjectEditor.findClip(p, clipId)?.let { ProjectEditor.setFadeIn(p, clipId, it.clip.fadeIn.lengthFrames, curve) } ?: p
+    }
+    fun setFadeOutCurve(clipId: String, curve: FadeCurve) = launchEdit { p ->
+        ProjectEditor.findClip(p, clipId)?.let { ProjectEditor.setFadeOut(p, clipId, it.clip.fadeOut.lengthFrames, curve) } ?: p
+    }
+    fun setClipGain(clipId: String, gainDb: Double) = launchEdit { ProjectEditor.setClipGain(it, clipId, gainDb) }
+    fun resetFades(clipId: String) = launchEdit { ProjectEditor.resetFades(it, clipId) }
+
+    fun duplicateClip(clipId: String) {
+        val id = UUID.randomUUID().toString()
+        launchEdit { ProjectEditor.duplicateClip(it, clipId, id) }.invokeOnCompletion { _selectedClipId.value = id }
+    }
+
+    fun deleteClip(clipId: String) {
+        if (_selectedClipId.value == clipId) _selectedClipId.value = null
+        launchEdit { ProjectEditor.deleteClip(it, clipId) }
+    }
+
+    /**
+     * FR-E10b: cuts the selected clip at the playhead; with no clip selected, cuts every clip
+     * under the playhead on the selected track.
+     */
+    fun splitAtCursor() {
+        val frame = playback.cursorFrame
+        val selectedClip = _selectedClipId.value
+        val trackId = _selectedTrackId.value
+        launchEdit { p ->
+            val targets = if (selectedClip != null) {
+                listOfNotNull(ProjectEditor.findClip(p, selectedClip)?.clip)
+            } else {
+                p.tracks.firstOrNull { it.id == trackId }?.clips.orEmpty()
+            }.filter { ProjectEditor.canSplit(it, frame) }
+            targets.fold(p) { acc, clip -> ProjectEditor.splitClip(acc, clip.id, frame, UUID.randomUUID().toString()) }
+        }
+    }
+
+    /** True if [splitAtCursor] would cut something now. */
+    fun canSplitAtCursor(project: Project, cursor: Long): Boolean {
+        val selectedClip = _selectedClipId.value
+        val clips = if (selectedClip != null) {
+            listOfNotNull(ProjectEditor.findClip(project, selectedClip)?.clip)
+        } else {
+            project.tracks.firstOrNull { it.id == _selectedTrackId.value }?.clips.orEmpty()
+        }
+        return clips.any { ProjectEditor.canSplit(it, cursor) }
+    }
 
     // --- Transport ----------------------------------------------------------------------------
 
