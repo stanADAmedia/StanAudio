@@ -108,6 +108,21 @@ class EditorScreenshotTest {
         org.junit.Assert.assertEquals(listOf("undo", "selectTrack t2", "deleteTrack t2"), actions.calls)
     }
 
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun mediumRegionCopyPaste() {
+        val actions = RecordingActions()
+        val state = EditorFixtures.state(region = com.stanaudio.app.timeline.TimeRegion(3 * 44_100L, 9 * 44_100L, setOf("t2", "t3")))
+            .copy(canPaste = true)
+        compose.setContent {
+            StanAudioTheme(darkTheme = false) { EditorScreen(state, EditorLayout.MEDIUM, actions) }
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/medium_region.png")
+        compose.onNodeWithText("Copy").performClick()
+        compose.onNodeWithText("Cut").performClick()
+        compose.onNodeWithText("Paste").performClick()
+        org.junit.Assert.assertEquals(listOf("copy", "cut", "paste"), actions.calls)
+    }
+
     @Test @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
     fun expandedTablet() = shoot("expanded_clip", EditorLayout.EXPANDED, selected = "c2")
 }

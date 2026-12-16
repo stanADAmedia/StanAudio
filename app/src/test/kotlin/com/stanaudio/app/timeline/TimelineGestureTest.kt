@@ -57,6 +57,7 @@ class TimelineGestureTest {
                         rippleMode = com.stanaudio.core.model.RippleMode.CLIP,
                         laneHeight = 60.dp,
                         rulerHeight = 28.dp,
+                        laneScroll = androidx.compose.foundation.rememberScrollState(),
                         actions = actions,
                         description = "timeline",
                         modifier = Modifier.size(400.dp, 300.dp),

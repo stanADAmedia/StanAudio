@@ -83,6 +83,15 @@ class TimelineLogicTest {
         TimelineHitTest.hit(project, viewport, lanes, x, y, selected, handlePx = 10f)
 
     @Test
+    fun scrolledLanesMapUnderTheFixedRuler() {
+        val scrolled = LaneLayout(rulerHeight = 20f, laneHeight = 100f, laneCount = 5, scrollY = 150f)
+        assertEquals(-130f, scrolled.top(0))
+        assertEquals(null, scrolled.laneAt(10f)) // the ruler stays on top
+        assertEquals(1, scrolled.laneAt(25f)) // 25 - 20 + 150 = 155 -> lane 1
+        assertEquals(4, scrolled.nearestLane(900f))
+    }
+
+    @Test
     fun snapTargetsExcludeTheDraggedClip() {
         assertEquals(listOf(0L, 7L, 30_000L, 70_000L), Snapper.targets(project, "under", cursor = 7).toList())
     }
