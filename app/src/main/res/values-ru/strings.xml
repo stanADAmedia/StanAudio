@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="milestone">Этап M0: каркас проекта</string>
+    <string name="engine_label">Аудиодвижок</string>
+    <string name="layout_label">Раскладка редактора</string>
+    <string name="layout_compact">Compact (телефон, вертикально)</string>
+    <string name="layout_medium">Medium (телефон, горизонтально)</string>
+    <string name="layout_expanded">Expanded (планшет)</string>
+    <string name="max_tracks">Дорожек: до %1$d · %2$d Гц · стерео</string>
+    <string name="test_tone_start">Тестовый тон</string>
+    <string name="test_tone_stop">Остановить тон</string>
+    <string name="test_tone_error">Не удалось открыть аудиовыход</string>
+</resources>
