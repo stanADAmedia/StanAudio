@@ -36,7 +36,9 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -88,6 +90,8 @@ fun Timeline(
     description: String,
     modifier: Modifier = Modifier,
     controller: TimelineController = remember { TimelineController() },
+    /** TalkBack alternatives to the gestures (select clips, nudge, move between tracks…). */
+    accessibilityActions: List<CustomAccessibilityAction> = emptyList(),
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -125,7 +129,10 @@ fun Timeline(
     Canvas(
         modifier
             .clipToBounds()
-            .semantics { contentDescription = description }
+            .semantics {
+                contentDescription = description
+                customActions = accessibilityActions
+            }
             .onSizeChanged { size ->
                 val w = size.width.toFloat()
                 controller.viewport = controller.viewport?.withWidth(w) ?: TimelineViewport.fitting(controller.contentFrames, w)

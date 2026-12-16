@@ -86,7 +86,7 @@ class EditorScreenshotTest {
             StanAudioTheme(darkTheme = false) { EditorScreen(EditorFixtures.state(), EditorLayout.COMPACT, actions) }
         }
         compose.onNodeWithContentDescription("Undo").performClick()
-        compose.onNodeWithText("Bass").performClick() // opens the track sheet
+        compose.onNodeWithText("Bass", useUnmergedTree = true).performClick() // tap the name: opens the track sheet
         compose.onNodeWithText("Delete track").performClick() // has clips: asks first
         compose.onNodeWithText("Delete track?").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/compact_delete_track.png")

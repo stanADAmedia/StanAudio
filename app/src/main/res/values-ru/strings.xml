@@ -106,4 +106,14 @@
     <string name="export_error_empty">Проект пуст — экспортировать нечего.</string>
     <string name="export_error_permission">Нет доступа к папке Music. Используйте «Сохранить в…».</string>
     <string name="export_error_io">Не удалось записать файл.</string>
+    <string name="a11y_playhead_back">Курсор на 1 секунду назад</string>
+    <string name="a11y_playhead_forward">Курсор на 1 секунду вперёд</string>
+    <string name="a11y_clip_earlier">Сдвинуть клип на 1 секунду раньше</string>
+    <string name="a11y_clip_later">Сдвинуть клип на 1 секунду позже</string>
+    <string name="a11y_clip_to_track">Перенести клип на дорожку «%1$s»</string>
+    <string name="a11y_clip_to_playhead">Перенести клип к курсору</string>
+    <string name="a11y_select_clip">Выбрать %1$s на дорожке «%2$s», %3$s</string>
+    <string name="unit_kbps">кбит/с</string>
+    <string name="unit_khz">кГц</string>
+    <string name="unit_float">float</string>
 </resources>

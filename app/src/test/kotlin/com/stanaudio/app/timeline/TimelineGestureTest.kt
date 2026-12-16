@@ -223,4 +223,5 @@ class TimelineGestureTest {
         assertTrue("zoomed in: $before -> $after", after < before / 3)
         assertTrue(actions.calls.none { it.startsWith("move") })
     }
+
 }

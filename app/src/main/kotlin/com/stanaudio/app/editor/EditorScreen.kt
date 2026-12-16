@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -235,6 +236,7 @@ private fun TimelineWorkspace(
                 description = stringResource(R.string.timeline_description, project.tracks.size, project.tracks.sumOf { it.clips.size }),
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 controller = controller,
+                accessibilityActions = timelineAccessibilityActions(project, state, actions),
             )
         }
         if (project.assets.isEmpty() && state.jobs.isEmpty()) {
@@ -248,6 +250,53 @@ private fun TimelineWorkspace(
             }
         }
     }
+}
+
+/**
+ * TalkBack actions for the timeline (TRD 7.3): everything the gestures do, as a list —
+ * pick a clip, nudge it by a second, move it to the track above/below, move the playhead.
+ */
+@Composable
+private fun timelineAccessibilityActions(project: Project, state: EditorUiState, actions: EditorActions): List<CustomAccessibilityAction> {
+    val result = mutableListOf<CustomAccessibilityAction>()
+    val second = project.sampleRate.toLong()
+    val playhead = state.transport.positionFrames
+    result += CustomAccessibilityAction(stringResource(R.string.a11y_playhead_back)) { actions.seek((playhead - second).coerceAtLeast(0)); true }
+    result += CustomAccessibilityAction(stringResource(R.string.a11y_playhead_forward)) { actions.seek(playhead + second); true }
+    val selected = state.selectedClipId?.let { ProjectEditor.findClip(project, it) }
+    if (selected != null) {
+        val c = selected.clip
+        val trackId = selected.track.id
+        result += CustomAccessibilityAction(stringResource(R.string.a11y_clip_earlier)) {
+            actions.moveClip(c.id, trackId, (c.startFrame - second).coerceAtLeast(0)); true
+        }
+        result += CustomAccessibilityAction(stringResource(R.string.a11y_clip_later)) {
+            actions.moveClip(c.id, trackId, c.startFrame + second); true
+        }
+        project.tracks.getOrNull(selected.trackIndex - 1)?.let { up ->
+            result += CustomAccessibilityAction(stringResource(R.string.a11y_clip_to_track, up.name)) {
+                actions.moveClip(c.id, up.id, c.startFrame); true
+            }
+        }
+        project.tracks.getOrNull(selected.trackIndex + 1)?.let { down ->
+            result += CustomAccessibilityAction(stringResource(R.string.a11y_clip_to_track, down.name)) {
+                actions.moveClip(c.id, down.id, c.startFrame); true
+            }
+        }
+        result += CustomAccessibilityAction(stringResource(R.string.a11y_clip_to_playhead)) {
+            actions.moveClip(c.id, trackId, playhead); true
+        }
+    }
+    for (track in project.tracks) {
+        for (clip in track.clips) {
+            if (clip.id == state.selectedClipId) continue
+            val name = project.assets.firstOrNull { it.id == clip.assetId }?.originalName.orEmpty()
+            result += CustomAccessibilityAction(
+                stringResource(R.string.a11y_select_clip, name, track.name, formatTime(clip.startFrame)),
+            ) { actions.selectClip(clip.id); true }
+        }
+    }
+    return result
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

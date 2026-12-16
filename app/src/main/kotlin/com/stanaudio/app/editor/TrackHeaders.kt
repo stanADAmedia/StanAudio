@@ -39,7 +39,7 @@ import com.stanaudio.core.model.Track
 /** Width of the track header column for each layout (TRD 7.2). */
 fun headerWidth(layout: EditorLayout): Dp = when (layout) {
     EditorLayout.COMPACT -> 84.dp
-    EditorLayout.MEDIUM -> 156.dp
+    EditorLayout.MEDIUM -> 188.dp
     EditorLayout.EXPANDED -> 232.dp
 }
 
@@ -74,28 +74,35 @@ fun TrackHeaders(
             ) {
                 Box(Modifier.width(6.dp).fillMaxHeight().background(color))
                 Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp).fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            track.name,
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                    val meter = meters.getOrElse(index) { 0f }
+                    if (layout == EditorLayout.MEDIUM) {
+                        // Landscape phone: lanes are low, so name, meter and M/S share one row.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(track.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                LevelMeter(meter, Modifier.fillMaxWidth().height(4.dp))
+                            }
+                            ToggleChip("M", track.mute, stringResource(R.string.action_mute), 32.dp) { actions.setTrackMute(track.id, it) }
+                            ToggleChip("S", track.solo, stringResource(R.string.action_solo), 32.dp) { actions.setTrackSolo(track.id, it) }
+                        }
+                        return@Column
                     }
-                    LevelMeter(meters.getOrElse(index) { 0f }, Modifier.fillMaxWidth().height(4.dp))
-                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        track.name,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    LevelMeter(meter, Modifier.fillMaxWidth().height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val chip = if (layout == EditorLayout.COMPACT) 32.dp else 36.dp
                         ToggleChip("M", track.mute, stringResource(R.string.action_mute), chip) { actions.setTrackMute(track.id, it) }
-                        Spacer(Modifier.width(4.dp))
                         ToggleChip("S", track.solo, stringResource(R.string.action_solo), chip) { actions.setTrackSolo(track.id, it) }
-                        if (layout != EditorLayout.COMPACT) {
+                        if (layout == EditorLayout.EXPANDED) {
                             GainSlider(
                                 track.gainDb, stringResource(R.string.volume_of, track.name),
                                 { actions.setTrackGain(track.id, it) },
                                 Modifier.weight(1f).padding(start = 4.dp),
-                                showValue = layout == EditorLayout.EXPANDED,
                             )
                         }
                     }

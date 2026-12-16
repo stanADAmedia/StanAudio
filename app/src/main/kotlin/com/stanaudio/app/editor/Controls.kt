@@ -27,6 +27,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -159,7 +160,10 @@ fun PillToggle(
         color = if (checked) colors.ink else Color.Transparent,
         contentColor = if (checked) colors.canvas else colors.ink,
         border = if (checked) null else BorderStroke(1.dp, colors.ink),
-        modifier = modifier
+        // The pill may look small, but its touch area is at least 48 dp (FR-E12).
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .then(modifier)
             .defaultMinSize(minWidth = maxOf(minWidth, height), minHeight = height)
             .let { m ->
                 if (role == Role.RadioButton) {
