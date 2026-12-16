@@ -118,4 +118,7 @@
     <string name="ripple_clip_description">Move only the clip</string>
     <string name="ripple_track_description">Move the clip and everything after it on its track</string>
     <string name="ripple_all_description">Move the clip and everything after it on all tracks</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_cut">Cut</string>
+    <string name="action_paste">Paste</string>
 </resources>

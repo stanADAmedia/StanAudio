@@ -14,6 +14,8 @@ import com.stanaudio.app.timeline.TimeRegion
 import com.stanaudio.core.model.ExportSettings
 import com.stanaudio.core.model.FadeCurve
 import com.stanaudio.core.model.Project
+import com.stanaudio.core.model.Fragment
+import com.stanaudio.core.model.Fragments
 import com.stanaudio.core.model.ProjectEditor
 import com.stanaudio.core.model.ProjectSession
 import com.stanaudio.core.model.ProjectStore
@@ -79,6 +81,66 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setRippleMode(mode: RippleMode) {
         _rippleMode.value = mode
+    }
+
+    /** Copied fragment (copy / cut / paste); kept while the app runs, also across projects. */
+    private val _clipboard = MutableStateFlow<Fragment?>(null)
+    val clipboard: StateFlow<Fragment?> = _clipboard.asStateFlow()
+
+    /** Copies the selected area, or else the selected clip. */
+    fun copySelection() {
+        val p = _project.value ?: return
+        val r = _region.value
+        val fragment = when {
+            r != null -> Fragments.copyRegion(p, r.trackIds, r.start, r.end)
+            else -> _selectedClipId.value?.let { Fragments.copyClip(p, it) }
+        } ?: return
+        if (!fragment.isEmpty) _clipboard.value = fragment
+    }
+
+    /** Copy, then delete what was copied (closing the gap when a ripple mode is on). */
+    fun cutSelection() {
+        copySelection()
+        when {
+            _region.value != null -> deleteRegion()
+            _selectedClipId.value != null -> deleteClip(_selectedClipId.value!!)
+        }
+    }
+
+    /**
+     * Pastes the clipboard at the playhead, starting on the selected track. In "Track →"/"All →" mode
+     * it is inserted (later clips move right). From another project, the audio files come along.
+     */
+    fun paste() {
+        val fragment = _clipboard.value ?: return
+        val p = _project.value ?: return
+        val cursor = playback.cursorFrame
+        val trackIndex = p.tracks.indexOfFirst { it.id == _selectedTrackId.value }.coerceAtLeast(0)
+        val ripple = _rippleMode.value
+        viewModelScope.launch {
+            if (fragment.sourceProjectId != p.id) {
+                withContext(Dispatchers.IO) {
+                    for (asset in fragment.assets) {
+                        if (p.assets.any { it.id == asset.id }) continue
+                        copyIfMissing(store.assetWav(fragment.sourceProjectId, asset.id), store.assetWav(p.id, asset.id))
+                        copyIfMissing(store.assetPeaks(fragment.sourceProjectId, asset.id), store.assetPeaks(p.id, asset.id))
+                    }
+                }
+            }
+            edit { Fragments.paste(it, fragment, trackIndex, cursor, ripple) { UUID.randomUUID().toString() } }
+            _missingAssets.value = emptySet() // re-check: pasted assets may have brought their files
+            _project.value?.let(::loadMissingPeaks)
+        }
+    }
+
+    private fun copyIfMissing(from: File, to: File) {
+        if (to.exists() || !from.isFile) return
+        to.parentFile?.mkdirs()
+        try {
+            from.copyTo(to)
+        } catch (e: java.io.IOException) {
+            // The clip will show as "missing audio"; nothing else to do.
+        }
     }
 
     /** Magnetic snapping on/off (FR-E4); a view setting, not part of the project. */

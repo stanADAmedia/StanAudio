@@ -4,6 +4,7 @@ import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -90,6 +91,8 @@ fun Timeline(
     rippleMode: RippleMode,
     laneHeight: Dp,
     rulerHeight: Dp,
+    /** Vertical scroll of the lanes, shared with the track headers. */
+    laneScroll: ScrollState,
     actions: TimelineActions,
     description: String,
     modifier: Modifier = Modifier,
@@ -110,7 +113,7 @@ fun Timeline(
     controller.rippleMode = rippleMode
     controller.actions = actions
     with(density) {
-        controller.lanes = LaneLayout(rulerHeight.toPx(), laneHeight.toPx(), project.tracks.size.coerceAtLeast(1))
+        controller.lanes = LaneLayout(rulerHeight.toPx(), laneHeight.toPx(), project.tracks.size.coerceAtLeast(1), laneScroll.value.toFloat())
         controller.snapThresholdPx = 12.dp.toPx()
         controller.gridSpacingPx = 48.dp.toPx()
         controller.edgePx = 40.dp.toPx()
@@ -183,7 +186,7 @@ fun Timeline(
                     }
                     when {
                         twoFingers -> {
-                            val vx = twoFingerScrollZoom(c)
+                            val vx = twoFingerScrollZoom(c) { dy -> laneScroll.dispatchRawDelta(-dy) }
                             if (vx != 0f) {
                                 fling[0] = scope.launch {
                                     var last = 0f
@@ -310,7 +313,7 @@ private suspend fun AwaitPointerEventScope.scrub(down: PointerInputChange, contr
 }
 
 /** Two fingers: pan to scroll, pinch to zoom (FR-E8). Returns the release velocity (px/s) for a fling. */
-private suspend fun AwaitPointerEventScope.twoFingerScrollZoom(controller: TimelineController): Float {
+private suspend fun AwaitPointerEventScope.twoFingerScrollZoom(controller: TimelineController, scrollLanes: (Float) -> Unit): Float {
     val velocity = VelocityTracker()
     var velocityX = 0f
     while (true) {
@@ -325,6 +328,7 @@ private suspend fun AwaitPointerEventScope.twoFingerScrollZoom(controller: Timel
         val centroid = event.calculateCentroid(useCurrent = true)
         if (zoom != 1f) controller.zoom(centroid.x, zoom)
         if (pan.x != 0f) controller.scrollBy(-pan.x)
+        if (pan.y != 0f) scrollLanes(pan.y)
         velocity.addPosition(event.changes.first().uptimeMillis, centroid)
         event.changes.forEach { it.consume() }
     }

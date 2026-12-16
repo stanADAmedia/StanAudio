@@ -95,6 +95,7 @@ data class EditorUiState(
     val region: TimeRegion? = null,
     val export: ExportState = ExportState.Idle,
     val rippleMode: RippleMode = RippleMode.CLIP,
+    val canPaste: Boolean = false,
 )
 
 private val RulerHeight = 28.dp
@@ -187,24 +188,21 @@ fun EditorScreen(state: EditorUiState, layout: EditorLayout, actions: EditorActi
                 HorizontalDivider(color = Stan.colors.hairline)
                 EditToolbar(state, actions)
                 HorizontalDivider(color = Stan.colors.hairline)
-                Row(Modifier.weight(1f)) {
-                    Workspace(Modifier.weight(1f).fillMaxHeight())
-                    VerticalDivider(color = Stan.colors.hairline)
-                    Column(
-                        Modifier
-                            .width(if (layout == EditorLayout.EXPANDED) 320.dp else 240.dp)
-                            .fillMaxHeight()
-                            .background(Stan.colors.card)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        Status(Modifier.padding(8.dp))
-                        when {
-                            state.region != null -> RegionPanel(state.region, actions)
-                            selectedClip != null -> ClipPanel(selectedClip, clipName, state.canSplit, compact = false, actions = actions)
-                            else -> SelectClipHint()
+                Workspace(Modifier.weight(1f))
+                // Everything that used to be in the side panel, laid out horizontally along the bottom.
+                val hasPanel = state.region != null || selectedClip != null
+                if (hasPanel || state.jobs.isNotEmpty() || state.export !is ExportState.Idle || state.transport.outputError) {
+                    HorizontalDivider(color = Stan.colors.hairline)
+                    Surface(color = Stan.colors.card) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Status(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            when {
+                                state.region != null -> RegionPanel(state.region, actions, Modifier.fillMaxWidth(), horizontal = true)
+                                selectedClip != null -> ClipPanel(selectedClip, clipName, state.canSplit, compact = false, actions = actions, horizontal = true)
+                            }
+                            ImportJobs(state.jobs, actions, Modifier.padding(horizontal = 8.dp))
+                            OutputError(state.transport)
                         }
-                        ImportJobs(state.jobs, actions, Modifier.padding(8.dp))
-                        OutputError(state.transport)
                     }
                 }
                 HorizontalDivider(color = Stan.colors.hairline)
@@ -253,6 +251,7 @@ private fun EditToolbar(state: EditorUiState, actions: EditorActions) {
             )
         }
         Spacer(Modifier.width(8.dp))
+        GhostButton(stringResource(R.string.action_paste), actions::paste, enabled = state.canPaste)
         GhostButton(stringResource(R.string.action_import), actions::import)
     }
 }
@@ -270,10 +269,12 @@ private fun TimelineWorkspace(
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val lanes = project.tracks.size.coerceAtLeast(1)
+        // Lanes share the height; when even the minimum does not fit, they scroll vertically.
         val laneHeight: Dp = ((maxHeight - RulerHeight) / lanes).coerceIn(MinLane, MaxLane)
+        val laneScroll = rememberScrollState()
         Row(Modifier.fillMaxSize()) {
             TrackHeaders(
-                project.tracks, layout, state.selectedTrackId, state.meters, RulerHeight, laneHeight, actions, onOpenTrack,
+                project.tracks, layout, state.selectedTrackId, state.meters, RulerHeight, laneHeight, laneScroll, actions, onOpenTrack,
             )
             Timeline(
                 project = project,
@@ -288,6 +289,7 @@ private fun TimelineWorkspace(
                 rippleMode = state.rippleMode,
                 laneHeight = laneHeight,
                 rulerHeight = RulerHeight,
+                laneScroll = laneScroll,
                 actions = actions,
                 description = stringResource(R.string.timeline_description, project.tracks.size, project.tracks.sumOf { it.clips.size }),
                 modifier = Modifier.weight(1f).fillMaxHeight(),

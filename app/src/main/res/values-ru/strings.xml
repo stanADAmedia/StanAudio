@@ -123,4 +123,7 @@
     <string name="ripple_clip_description">Двигать только клип</string>
     <string name="ripple_track_description">Двигать клип и всё после него на этой дорожке</string>
     <string name="ripple_all_description">Двигать клип и всё после него на всех дорожках</string>
+    <string name="action_copy">Копировать</string>
+    <string name="action_cut">Вырезать</string>
+    <string name="action_paste">Вставить</string>
 </resources>

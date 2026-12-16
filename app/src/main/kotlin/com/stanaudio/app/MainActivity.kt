@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
             val missing by viewModel.missingAssets.collectAsStateWithLifecycle()
             val region by viewModel.region.collectAsStateWithLifecycle()
             val ripple by viewModel.rippleMode.collectAsStateWithLifecycle()
+            val clipboard by viewModel.clipboard.collectAsStateWithLifecycle()
             val export by viewModel.exportState.collectAsStateWithLifecycle()
             var pendingExport by remember { mutableStateOf<ExportSettings?>(null) }
             val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -124,6 +125,7 @@ class MainActivity : ComponentActivity() {
                 region = region,
                 export = export,
                 rippleMode = ripple,
+                canPaste = clipboard != null,
             )
             val listActions = remember {
                 object : ProjectListActions {

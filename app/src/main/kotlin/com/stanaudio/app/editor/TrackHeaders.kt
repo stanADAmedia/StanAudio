@@ -1,6 +1,8 @@
 package com.stanaudio.app.editor
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +54,7 @@ fun TrackHeaders(
     meters: FloatArray,
     rulerHeight: Dp,
     laneHeight: Dp,
+    laneScroll: ScrollState,
     actions: EditorActions,
     onOpenTrack: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -59,6 +62,8 @@ fun TrackHeaders(
     val colors = Stan.colors
     Column(modifier.width(headerWidth(layout)).background(colors.canvas)) {
         Spacer(Modifier.height(rulerHeight))
+        // Scrolls together with the lanes (drag here, or two fingers on the timeline).
+        Column(Modifier.weight(1f).verticalScroll(laneScroll)) {
         tracks.forEachIndexed { index, track ->
             val color = colors.trackTints[index % colors.trackTints.size]
             val selected = track.id == selectedTrackId
@@ -111,6 +116,7 @@ fun TrackHeaders(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -7,16 +7,19 @@ import kotlin.math.abs
 /** Parts of a clip a finger can grab. Handles exist only on the selected clip (FR-E10a, FR-E10d). */
 enum class ClipPart { BODY, TRIM_START, TRIM_END, FADE_IN, FADE_OUT }
 
-/** Vertical layout of the timeline area: a ruler on top, then equal-height lanes. */
-data class LaneLayout(val rulerHeight: Float, val laneHeight: Float, val laneCount: Int) {
-    fun top(lane: Int) = rulerHeight + lane * laneHeight
+/**
+ * Vertical layout of the timeline area: a fixed ruler on top, then equal-height lanes that scroll
+ * vertically by [scrollY] when they do not all fit.
+ */
+data class LaneLayout(val rulerHeight: Float, val laneHeight: Float, val laneCount: Int, val scrollY: Float = 0f) {
+    fun top(lane: Int) = rulerHeight + lane * laneHeight - scrollY
     fun laneAt(y: Float): Int? {
         if (y < rulerHeight) return null
-        val lane = ((y - rulerHeight) / laneHeight).toInt()
+        val lane = ((y - rulerHeight + scrollY) / laneHeight).toInt()
         return lane.takeIf { it in 0 until laneCount }
     }
     /** Lane under [y], clamped to the existing lanes (for dragging between tracks). */
-    fun nearestLane(y: Float): Int = ((y - rulerHeight) / laneHeight).toInt().coerceIn(0, laneCount - 1)
+    fun nearestLane(y: Float): Int = ((y - rulerHeight + scrollY) / laneHeight).toInt().coerceIn(0, laneCount - 1)
 
     /** Height of the band at the top of a lane where the fade handles are. */
     val fadeBand: Float get() = laneHeight * 0.4f
