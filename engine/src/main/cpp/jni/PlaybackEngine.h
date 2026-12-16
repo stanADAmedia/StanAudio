@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -43,6 +44,9 @@ private:
     std::shared_ptr<oboe::AudioStream> stream_;
     std::map<std::string, std::weak_ptr<const MappedAsset>> assets_;
     bool wantOutput_ = false;
+    /// Last position reported while playing: the reported position never goes backwards
+    /// (latency estimates jitter by a few milliseconds).
+    std::atomic<int64_t> lastPresented_{0};
 };
 
 }  // namespace stanaudio

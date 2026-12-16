@@ -42,6 +42,7 @@ bool PlaybackEngine::play() {
         if (!stream_ && !openStream()) return false;
     }
     if (transport_.position() >= transport_.lengthFrames()) transport_.seek(0);
+    lastPresented_.store(transport_.position());
     transport_.play();
     return true;
 }
@@ -51,12 +52,22 @@ void PlaybackEngine::pause() {
     transport_.pause(presentedPosition());
 }
 
-void PlaybackEngine::seek(int64_t frame) { transport_.seek(frame); }
+void PlaybackEngine::seek(int64_t frame) {
+    lastPresented_.store(std::max<int64_t>(0, frame));
+    transport_.seek(frame);
+}
 
 int64_t PlaybackEngine::presentedPosition() {
     const int64_t rendered = transport_.position();
-    if (!transport_.isPlaying()) return rendered;
-    return std::max<int64_t>(0, rendered - latencyFrames());
+    if (!transport_.isPlaying()) {
+        lastPresented_.store(rendered);
+        return rendered;
+    }
+    const int64_t estimate = std::max<int64_t>(0, rendered - latencyFrames());
+    // Monotonic while playing, but never ahead of what has been rendered.
+    const int64_t presented = std::min(rendered, std::max(estimate, lastPresented_.load()));
+    lastPresented_.store(presented);
+    return presented;
 }
 
 int64_t PlaybackEngine::latencyFrames() {
