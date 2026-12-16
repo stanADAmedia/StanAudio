@@ -38,7 +38,7 @@ import com.stanaudio.core.model.Track
 
 /** Width of the track header column for each layout (TRD 7.2). */
 fun headerWidth(layout: EditorLayout): Dp = when (layout) {
-    EditorLayout.COMPACT -> 84.dp
+    EditorLayout.COMPACT -> 112.dp
     EditorLayout.MEDIUM -> 188.dp
     EditorLayout.EXPANDED -> 232.dp
 }

@@ -1,5 +1,6 @@
 package com.stanaudio.app.playback
 
+import com.stanaudio.core.model.Crossfades
 import com.stanaudio.core.model.Project
 import com.stanaudio.core.model.ProjectStore
 import com.stanaudio.engine.playback.PlaybackClip
@@ -11,6 +12,7 @@ object PlaybackMapper {
     fun layout(project: Project, store: ProjectStore): List<List<PlaybackClip>> {
         val assets = project.assets.associateBy { it.id }
         return project.tracks.map { track ->
+            val crossfades = Crossfades.of(track)
             track.clips.sortedBy { it.zOrder }.mapNotNull { clip ->
                 val asset = assets[clip.assetId] ?: return@mapNotNull null
                 PlaybackClip(
@@ -23,6 +25,8 @@ object PlaybackMapper {
                     fadeOutFrames = clip.fadeOut.lengthFrames,
                     fadeInCurve = clip.fadeIn.curve.ordinal,
                     fadeOutCurve = clip.fadeOut.curve.ordinal,
+                    crossfadeInFrames = crossfades[clip.id]?.inFrames ?: 0,
+                    crossfadeOutFrames = crossfades[clip.id]?.outFrames ?: 0,
                 )
             }
         }

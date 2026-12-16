@@ -5,6 +5,7 @@ import com.stanaudio.app.timeline.TimelineActions
 import com.stanaudio.app.export.ExportState
 import com.stanaudio.core.model.ExportSettings
 import com.stanaudio.core.model.FadeCurve
+import com.stanaudio.core.model.RippleMode
 
 /** Everything the editor screen can ask the view model to do. */
 interface EditorActions : TimelineActions {
@@ -34,6 +35,7 @@ interface EditorActions : TimelineActions {
     fun stop()
     fun toStart()
     fun setSnapEnabled(enabled: Boolean)
+    fun setRippleMode(mode: RippleMode)
     fun splitAtCursor()
     fun duplicateClip(clipId: String)
     fun deleteClip(clipId: String)
@@ -79,6 +81,7 @@ class ViewModelEditorActions(
     override fun stop() = vm.stop()
     override fun toStart() = vm.toStart()
     override fun setSnapEnabled(enabled: Boolean) = vm.setSnapEnabled(enabled)
+    override fun setRippleMode(mode: RippleMode) = vm.setRippleMode(mode)
     override fun splitAtCursor() = vm.splitAtCursor()
     override fun duplicateClip(clipId: String) = vm.duplicateClip(clipId)
     override fun deleteClip(clipId: String) = vm.deleteClip(clipId)

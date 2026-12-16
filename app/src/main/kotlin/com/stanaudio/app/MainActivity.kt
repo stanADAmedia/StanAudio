@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
             val history by viewModel.history.collectAsStateWithLifecycle()
             val missing by viewModel.missingAssets.collectAsStateWithLifecycle()
             val region by viewModel.region.collectAsStateWithLifecycle()
+            val ripple by viewModel.rippleMode.collectAsStateWithLifecycle()
             val export by viewModel.exportState.collectAsStateWithLifecycle()
             var pendingExport by remember { mutableStateOf<ExportSettings?>(null) }
             val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -122,6 +123,7 @@ class MainActivity : ComponentActivity() {
                 missingAssetIds = missing,
                 region = region,
                 export = export,
+                rippleMode = ripple,
             )
             val listActions = remember {
                 object : ProjectListActions {

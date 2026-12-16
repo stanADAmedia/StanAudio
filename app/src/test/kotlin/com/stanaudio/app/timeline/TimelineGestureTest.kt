@@ -54,6 +54,7 @@ class TimelineGestureTest {
                         region = null,
                         snapEnabled = true,
                         missingAssetIds = emptySet(),
+                        rippleMode = com.stanaudio.core.model.RippleMode.CLIP,
                         laneHeight = 60.dp,
                         rulerHeight = 28.dp,
                         actions = actions,

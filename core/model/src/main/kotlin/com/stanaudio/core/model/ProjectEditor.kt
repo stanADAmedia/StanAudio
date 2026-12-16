@@ -129,15 +129,41 @@ object ProjectEditor {
         return clip.copy(fadeIn = clip.fadeIn.copy(lengthFrames = inn), fadeOut = clip.fadeOut.copy(lengthFrames = out))
     }
 
-    /** Moves a clip in time and/or to another track; it lands on top of clips it overlaps. */
-    fun moveClip(project: Project, clipId: String, toTrackId: String, startFrame: Long): Project {
+    /**
+     * Clips that move together with [clipId] in [ripple] mode: on its track (TRACK) or on all tracks (ALL),
+     * every other clip that starts at or after it.
+     */
+    fun linkedClips(project: Project, clipId: String, ripple: RippleMode): Set<String> {
+        val ref = findClip(project, clipId) ?: return emptySet()
+        val from = ref.clip.startFrame
+        val pool = when (ripple) {
+            RippleMode.CLIP -> return emptySet()
+            RippleMode.TRACK -> ref.track.clips
+            RippleMode.ALL -> project.tracks.flatMap { it.clips }
+        }
+        return pool.filter { it.id != clipId && it.startFrame >= from }.map { it.id }.toSet()
+    }
+
+    /**
+     * Moves a clip in time and/or to another track; it lands on top of clips it overlaps.
+     * With [ripple] the later clips (see [linkedClips]) shift by the same amount on their own tracks.
+     */
+    fun moveClip(project: Project, clipId: String, toTrackId: String, startFrame: Long, ripple: RippleMode = RippleMode.CLIP): Project {
         val ref = requireClip(project, clipId)
         val targetIndex = project.tracks.indexOfFirst { it.id == toTrackId }
         if (targetIndex < 0) throw EditException("unknown track $toTrackId")
-        val tracks = project.tracks.toMutableList()
-        tracks[ref.trackIndex] = ref.track.copy(clips = ref.track.clips.filterNot { it.id == clipId })
+        val linked = linkedClips(project, clipId, ripple)
+        val earliest = (project.tracks.flatMap { it.clips }.filter { it.id in linked }.map { it.startFrame } + ref.clip.startFrame).min()
+        val delta = (startFrame.coerceAtLeast(0) - ref.clip.startFrame).coerceAtLeast(-earliest)
+        val tracks = project.tracks.map { track ->
+            track.copy(
+                clips = track.clips
+                    .filterNot { it.id == clipId }
+                    .map { if (it.id in linked) it.copy(startFrame = it.startFrame + delta) else it },
+            )
+        }.toMutableList()
         val target = tracks[targetIndex]
-        val moved = ref.clip.copy(startFrame = startFrame.coerceAtLeast(0), zOrder = topZ(target))
+        val moved = ref.clip.copy(startFrame = ref.clip.startFrame + delta, zOrder = topZ(target))
         tracks[targetIndex] = target.copy(clips = target.clips + moved)
         return project.copy(tracks = tracks)
     }
@@ -203,10 +229,34 @@ object ProjectEditor {
      * cut in two. The gap stays (nothing moves). Pieces shorter than the minimum clip length disappear.
      * [newId] supplies ids for the right-hand pieces of cut clips.
      */
-    fun deleteRange(project: Project, trackIds: Set<String>, fromFrame: Long, toFrame: Long, newId: () -> String): Project {
+    fun deleteRange(
+        project: Project,
+        trackIds: Set<String>,
+        fromFrame: Long,
+        toFrame: Long,
+        ripple: RippleMode = RippleMode.CLIP,
+        newId: () -> String,
+    ): Project {
         val from = minOf(fromFrame, toFrame).coerceAtLeast(0)
         val to = maxOf(fromFrame, toFrame)
         if (to <= from) return project
+        val cut = deleteRangeInPlace(project, trackIds, from, to, newId)
+        // Ripple: close the gap — clips at or after the end of the area move left by its length.
+        val shiftTracks = when (ripple) {
+            RippleMode.CLIP -> return cut
+            RippleMode.TRACK -> trackIds
+            RippleMode.ALL -> project.tracks.map { it.id }.toSet()
+        }
+        val width = to - from
+        return cut.copy(
+            tracks = cut.tracks.map { track ->
+                if (track.id !in shiftTracks) track
+                else track.copy(clips = track.clips.map { if (it.startFrame >= to) it.copy(startFrame = it.startFrame - width) else it })
+            },
+        )
+    }
+
+    private fun deleteRangeInPlace(project: Project, trackIds: Set<String>, from: Long, to: Long, newId: () -> String): Project {
         val min = ProjectLimits.MIN_CLIP_FRAMES
         val tracks = project.tracks.map { track ->
             if (track.id !in trackIds) return@map track
@@ -245,9 +295,22 @@ object ProjectEditor {
         return replaceTrackClips(project, ref, ref.track.clips + copy)
     }
 
-    fun deleteClip(project: Project, clipId: String): Project {
+    /**
+     * Deletes a clip. With [ripple] the later clips close the gap: those after it move left by its
+     * length, those starting inside it move to where it started.
+     */
+    fun deleteClip(project: Project, clipId: String, ripple: RippleMode = RippleMode.CLIP): Project {
         val ref = requireClip(project, clipId)
-        return replaceTrackClips(project, ref, ref.track.clips.filterNot { it.id == clipId })
+        val c = ref.clip
+        val linked = linkedClips(project, clipId, ripple)
+        val tracks = project.tracks.map { track ->
+            track.copy(
+                clips = track.clips.filterNot { it.id == clipId }.map {
+                    if (it.id in linked) it.copy(startFrame = maxOf(c.startFrame, it.startFrame - c.lengthFrames)) else it
+                },
+            )
+        }
+        return project.copy(tracks = tracks)
     }
 
     fun setClipGain(project: Project, clipId: String, gainDb: Double): Project {

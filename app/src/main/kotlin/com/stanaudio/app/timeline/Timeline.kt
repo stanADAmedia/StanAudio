@@ -54,6 +54,9 @@ import com.stanaudio.app.ui.theme.Inter
 import com.stanaudio.app.ui.theme.Stan
 import com.stanaudio.app.ui.theme.StanColors
 import com.stanaudio.core.model.Clip
+import com.stanaudio.core.model.Crossfades
+import com.stanaudio.core.model.ProjectEditor
+import com.stanaudio.core.model.RippleMode
 import com.stanaudio.core.model.FadeCurve
 import com.stanaudio.core.model.Project
 import com.stanaudio.engine.peaks.Peaks
@@ -84,6 +87,7 @@ fun Timeline(
     region: TimeRegion?,
     snapEnabled: Boolean,
     missingAssetIds: Set<String>,
+    rippleMode: RippleMode,
     laneHeight: Dp,
     rulerHeight: Dp,
     actions: TimelineActions,
@@ -103,6 +107,7 @@ fun Timeline(
     controller.selectedClipId = selectedClipId
     controller.cursorFrame = playhead
     controller.snapEnabled = snapEnabled
+    controller.rippleMode = rippleMode
     controller.actions = actions
     with(density) {
         controller.lanes = LaneLayout(rulerHeight.toPx(), laneHeight.toPx(), project.tracks.size.coerceAtLeast(1))
@@ -213,6 +218,8 @@ fun Timeline(
         drawGrid(v, lanes, colors.hairline.copy(alpha = 0.6f), with(density) { 48.dp.toPx() })
         val nameStyle = TextStyle(color = colors.waveformInk, fontSize = 11.sp, fontFamily = Inter, fontWeight = FontWeight.Bold)
         val anySolo = shown.tracks.any { it.solo }
+        // Clips that will move together with the selected one (сцепка), marked before any drag.
+        val linked = selectedClipId?.let { ProjectEditor.linkedClips(project, it, rippleMode) }.orEmpty()
         shown.tracks.forEachIndexed { index, track ->
             val top = lanes.top(index)
             // Tracks that are not heard (muted, or not soloed while another is) are drawn faded.
@@ -232,7 +239,9 @@ fun Timeline(
                         selected = clip.id == selectedClipId,
                         colors = colors, measurer = textMeasurer, nameStyle = nameStyle,
                     )
+                    if (clip.id in linked) drawLinkMark(clip, v, top, lanes.laneHeight, colors)
                 }
+                drawCrossfades(track, v, top, lanes.laneHeight, colors)
             }
         }
         (controller.regionPreview ?: region)?.let { drawRegion(it, shown, v, lanes, colors) }
@@ -497,6 +506,52 @@ private fun DrawScope.drawClip(
         }
     } else {
         drawRoundRect(colors.waveformInk.copy(alpha = 0.18f), origin, body, radius, style = Stroke(1f))
+    }
+}
+
+/** Dashed outline and an arrow: this clip moves along with the selected one. */
+private fun DrawScope.drawLinkMark(clip: Clip, v: TimelineViewport, top: Float, height: Float, colors: StanColors) {
+    val left = v.xOf(clip.startFrame)
+    val right = v.xOf(clip.endFrame)
+    drawRoundRect(
+        colors.ink, Offset(left, top + 3f), Size(max(right - left, 2f), height - 6f), CornerRadius(4.dp.toPx()),
+        style = Stroke(2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
+    )
+    val y = top + height - 14f
+    val x = left + 8f
+    val arrow = Path().apply {
+        moveTo(x, y - 5f); lineTo(x + 12f, y - 5f); lineTo(x + 12f, y - 10f); lineTo(x + 22f, y)
+        lineTo(x + 12f, y + 10f); lineTo(x + 12f, y + 5f); lineTo(x, y + 5f); close()
+    }
+    drawPath(arrow, colors.ink)
+}
+
+/** Overlapping clips on a track crossfade automatically: draw the two equal-power curves as an X. */
+private fun DrawScope.drawCrossfades(track: com.stanaudio.core.model.Track, v: TimelineViewport, top: Float, height: Float, colors: StanColors) {
+    val fades = Crossfades.of(track)
+    for (clip in track.clips) {
+        val len = fades[clip.id]?.inFrames ?: continue
+        if (len <= 0) continue
+        val x0 = v.xOf(clip.startFrame)
+        val x1 = v.xOf(clip.startFrame + len)
+        if (x1 < 0 || x0 > size.width) continue
+        val y0 = top + 3f
+        val h = height - 6f
+        val steps = ((x1 - x0) / 3f).toInt().coerceIn(2, 120)
+        val rising = Path()
+        val falling = Path()
+        for (i in 0..steps) {
+            val t = i / steps.toFloat()
+            val x = x0 + (x1 - x0) * t
+            val up = kotlin.math.sin(1.5707963f * t)
+            val down = kotlin.math.cos(1.5707963f * t)
+            if (i == 0) { rising.moveTo(x, y0 + h * (1 - up)); falling.moveTo(x, y0 + h * (1 - down)) } else {
+                rising.lineTo(x, y0 + h * (1 - up)); falling.lineTo(x, y0 + h * (1 - down))
+            }
+        }
+        drawRect(colors.card.copy(alpha = 0.35f), Offset(x0, y0), Size(x1 - x0, h))
+        drawPath(rising, colors.waveformInk, style = Stroke(2.5f))
+        drawPath(falling, colors.waveformInk, style = Stroke(2.5f))
     }
 }
 

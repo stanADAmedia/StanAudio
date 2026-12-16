@@ -165,6 +165,13 @@ void Mixer::mixClip(const ClipLayout& clip, int64_t position, float* buffer, int
         if (fromEnd <= clip.fadeOut) {
             env *= fadeGain(clip.fadeOutCurve, static_cast<float>(fromEnd - 1) / static_cast<float>(clip.fadeOut));
         }
+        // Equal-power crossfade: sin² + cos² = 1 across the overlap, so loudness does not dip.
+        if (t < clip.crossfadeIn) {
+            env *= std::sin(1.5707963f * static_cast<float>(t) / static_cast<float>(clip.crossfadeIn));
+        }
+        if (fromEnd <= clip.crossfadeOut) {
+            env *= std::sin(1.5707963f * static_cast<float>(fromEnd) / static_cast<float>(clip.crossfadeOut));
+        }
         if (clip.microFadeIn && t < kMicroFadeFrames) env *= static_cast<float>(t) / kMicroFadeFrames;
         if (clip.microFadeOut && fromEnd <= kMicroFadeFrames) {
             env *= static_cast<float>(fromEnd - 1) / kMicroFadeFrames;

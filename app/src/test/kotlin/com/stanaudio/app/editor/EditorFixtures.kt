@@ -117,6 +117,7 @@ class RecordingActions : EditorActions {
     override fun stop() = log("stop")
     override fun toStart() = log("toStart")
     override fun setSnapEnabled(enabled: Boolean) = log("snap $enabled")
+    override fun setRippleMode(mode: com.stanaudio.core.model.RippleMode) = log("ripple $mode")
     override fun splitAtCursor() = log("split")
     override fun duplicateClip(clipId: String) = log("duplicate $clipId")
     override fun deleteClip(clipId: String) = log("delete $clipId")

@@ -111,4 +111,11 @@
     <string name="unit_kbps">kbps</string>
     <string name="unit_khz">kHz</string>
     <string name="unit_float">float</string>
+    <string name="ripple_label">Link:</string>
+    <string name="ripple_clip">Clip</string>
+    <string name="ripple_track">Track →</string>
+    <string name="ripple_all">All →</string>
+    <string name="ripple_clip_description">Move only the clip</string>
+    <string name="ripple_track_description">Move the clip and everything after it on its track</string>
+    <string name="ripple_all_description">Move the clip and everything after it on all tracks</string>
 </resources>

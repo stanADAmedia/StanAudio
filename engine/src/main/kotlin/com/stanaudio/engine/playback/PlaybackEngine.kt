@@ -15,7 +15,23 @@ data class PlaybackClip(
     /** 0 = linear, 1 = logarithmic, 2 = S-curve (FadeCurve ordinal). */
     val fadeInCurve: Int,
     val fadeOutCurve: Int,
-)
+    /** Automatic crossfades with overlapping clips on the same track (equal-power). */
+    val crossfadeInFrames: Long = 0,
+    val crossfadeOutFrames: Long = 0,
+) {
+    /** Packs the clip's numbers in the order LayoutJni.h reads them. */
+    internal fun writeLongs(out: LongArray, index: Int) {
+        val o = index * LONGS
+        out[o] = startFrame; out[o + 1] = sourceOffsetFrames; out[o + 2] = lengthFrames
+        out[o + 3] = fadeInFrames; out[o + 4] = fadeOutFrames
+        out[o + 5] = crossfadeInFrames; out[o + 6] = crossfadeOutFrames
+    }
+
+    companion object {
+        /** Must match kLongsPerClip in LayoutJni.h. */
+        internal const val LONGS = 7
+    }
+}
 
 data class TrackParams(val gainDb: Float, val pan: Float, val mute: Boolean, val solo: Boolean)
 
@@ -32,15 +48,11 @@ class PlaybackEngine : Closeable {
     fun setLayout(tracks: List<List<PlaybackClip>>) {
         require(tracks.size <= MAX_TRACKS)
         val clips = tracks.flatten()
-        val longs = LongArray(clips.size * 5)
+        val longs = LongArray(clips.size * PlaybackClip.LONGS)
         val floats = FloatArray(clips.size)
         val ints = IntArray(clips.size * 2)
         clips.forEachIndexed { i, c ->
-            longs[5 * i] = c.startFrame
-            longs[5 * i + 1] = c.sourceOffsetFrames
-            longs[5 * i + 2] = c.lengthFrames
-            longs[5 * i + 3] = c.fadeInFrames
-            longs[5 * i + 4] = c.fadeOutFrames
+            c.writeLongs(longs, i)
             floats[i] = c.gainDb
             ints[2 * i] = c.fadeInCurve
             ints[2 * i + 1] = c.fadeOutCurve

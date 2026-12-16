@@ -17,6 +17,7 @@ import com.stanaudio.core.model.Project
 import com.stanaudio.core.model.ProjectEditor
 import com.stanaudio.core.model.ProjectSession
 import com.stanaudio.core.model.ProjectStore
+import com.stanaudio.core.model.RippleMode
 import com.stanaudio.core.model.Track
 import com.stanaudio.engine.peaks.Peaks
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +72,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     /** Region selected with a one-finger drag; not part of the project or its history. */
     private val _region = MutableStateFlow<TimeRegion?>(null)
     val region: StateFlow<TimeRegion?> = _region.asStateFlow()
+
+    /** "Сцепка": what moves along with a dragged or deleted clip. A view setting, not part of the project. */
+    private val _rippleMode = MutableStateFlow(RippleMode.CLIP)
+    val rippleMode: StateFlow<RippleMode> = _rippleMode.asStateFlow()
+
+    fun setRippleMode(mode: RippleMode) {
+        _rippleMode.value = mode
+    }
 
     /** Magnetic snapping on/off (FR-E4); a view setting, not part of the project. */
     private val _snapEnabled = MutableStateFlow(true)
@@ -269,7 +278,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun deleteRegion() {
         val r = _region.value ?: return
         _region.value = null
-        launchEdit { ProjectEditor.deleteRange(it, r.trackIds, r.start, r.end) { UUID.randomUUID().toString() } }
+        val ripple = _rippleMode.value
+        launchEdit { ProjectEditor.deleteRange(it, r.trackIds, r.start, r.end, ripple) { UUID.randomUUID().toString() } }
     }
 
     fun selectClip(clipId: String?) {
@@ -285,7 +295,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun moveClip(clipId: String, toTrackId: String, startFrame: Long) {
         _selectedTrackId.value = toTrackId
-        launchEdit { ProjectEditor.moveClip(it, clipId, toTrackId, startFrame) }
+        val ripple = _rippleMode.value
+        launchEdit { ProjectEditor.moveClip(it, clipId, toTrackId, startFrame, ripple) }
     }
 
     fun trimClipStart(clipId: String, startFrame: Long) = launchEdit { ProjectEditor.trimClipStart(it, clipId, startFrame) }
@@ -308,7 +319,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteClip(clipId: String) {
         if (_selectedClipId.value == clipId) _selectedClipId.value = null
-        launchEdit { ProjectEditor.deleteClip(it, clipId) }
+        val ripple = _rippleMode.value
+        launchEdit { ProjectEditor.deleteClip(it, clipId, ripple) }
     }
 
     /**
