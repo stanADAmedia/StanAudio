@@ -107,7 +107,8 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: ./gradlew :engine:connectedDebugAndroidTest
+          # On failure, print the failing tests' messages into the log.
+          script: ./gradlew :engine:connectedDebugAndroidTest || (grep -h -A8 "<failure" engine/build/outputs/androidTest-results/connected/debug/*.xml engine/build/outputs/androidTest-results/connected/debug/*/*.xml; exit 1)
 
       - name: Upload test reports
         if: always()
