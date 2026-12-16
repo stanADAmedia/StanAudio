@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
@@ -39,7 +40,8 @@ class AudioImporter(private val context: Context) {
                 if (headerSize == 12 && WavParser.isWav(header)) {
                     importWav(uri, wavFile, peaksFile, onProgress)
                 } else {
-                    importWithMediaCodec(uri, wavFile, peaksFile, onProgress)
+                    val isMp4 = headerSize >= 8 && String(header, 4, 4, Charsets.ISO_8859_1) == "ftyp"
+                    importWithMediaCodec(uri, isMp4, wavFile, peaksFile, onProgress)
                 }
             } catch (e: Throwable) {
                 wavFile.delete()
@@ -80,6 +82,7 @@ class AudioImporter(private val context: Context) {
 
     private suspend fun importWithMediaCodec(
         uri: Uri,
+        isMp4: Boolean,
         wavFile: File,
         peaksFile: File,
         onProgress: (Float) -> Unit,
@@ -101,8 +104,14 @@ class AudioImporter(private val context: Context) {
             val mime = inputFormat.getString(MediaFormat.KEY_MIME)!!
             val durationUs = inputFormat.longOrDefault(MediaFormat.KEY_DURATION, -1)
             checkDurationAndSpace(durationUs, wavFile)
-            val encoderDelay = inputFormat.intOrDefault(KEY_ENCODER_DELAY, 0).toLong()
-            val encoderPadding = inputFormat.intOrDefault(KEY_ENCODER_PADDING, 0).toLong()
+            // Gapless: remove the encoder delay and padding ourselves, the same way on every Android
+            // version. Platform decoders trim only when the extractor reports them, which differs between
+            // versions (e.g. M4A on API 26 reports nothing), so switch platform trimming off.
+            val mp4Gapless = if (isMp4) readMp4Gapless(uri) else null
+            val reportedDelay = inputFormat.intOrDefault(KEY_ENCODER_DELAY, 0).toLong()
+            val reportedPadding = inputFormat.intOrDefault(KEY_ENCODER_PADDING, 0).toLong()
+            inputFormat.setInteger(KEY_ENCODER_DELAY, 0)
+            inputFormat.setInteger(KEY_ENCODER_PADDING, 0)
 
             codec = try {
                 MediaCodec.createDecoderByType(mime).apply {
@@ -115,7 +124,22 @@ class AudioImporter(private val context: Context) {
 
             val info = MediaCodec.BufferInfo()
             var inputDone = false
-            while (true) {
+            var sourceBytes = 0L // decoded bytes passed on so far (including the skipped delay)
+            var limitBytes = Long.MAX_VALUE
+            fun open(format: MediaFormat): ImportConverter {
+                val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                val (delay, padding) = if (mp4Gapless != null) {
+                    mp4Gapless.delayFrames(rate) to 0L
+                } else {
+                    reportedDelay to reportedPadding
+                }
+                val c = openConverter(format, wavFile, peaksFile, delay, padding)
+                if (mp4Gapless != null) {
+                    limitBytes = (mp4Gapless.delayFrames(rate) + mp4Gapless.durationFrames(rate)) * c.frameBytes
+                }
+                return c
+            }
+            decode@ while (true) {
                 coroutineContext.ensureActive()
                 if (!inputDone) {
                     val index = codec.dequeueInputBuffer(TIMEOUT_US)
@@ -134,21 +158,20 @@ class AudioImporter(private val context: Context) {
                 val out = codec.dequeueOutputBuffer(info, TIMEOUT_US)
                 when {
                     out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        if (converter == null) {
-                            converter = openConverter(codec.outputFormat, wavFile, peaksFile, encoderDelay, encoderPadding)
-                        }
+                        if (converter == null) converter = open(codec.outputFormat)
                     }
                     out >= 0 -> {
                         val buffer = codec.getOutputBuffer(out)
                         if (info.size > 0 && buffer != null) {
-                            val conv = converter
-                                ?: openConverter(codec.outputFormat, wavFile, peaksFile, encoderDelay, encoderPadding)
-                                    .also { converter = it }
-                            conv.write(buffer, info.offset, info.size)
+                            val conv = converter ?: open(codec.outputFormat).also { converter = it }
+                            val size = minOf(info.size.toLong(), limitBytes - sourceBytes).toInt()
+                            conv.write(buffer, info.offset, size)
+                            sourceBytes += size
                             if (durationUs > 0) onProgress((info.presentationTimeUs.toFloat() / durationUs).coerceIn(0f, 1f))
                         }
                         codec.releaseOutputBuffer(out, false)
-                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break@decode
+                        if (sourceBytes >= limitBytes) break@decode // the rest is encoder padding
                     }
                 }
             }
@@ -182,8 +205,8 @@ class AudioImporter(private val context: Context) {
         format: MediaFormat,
         wavFile: File,
         peaksFile: File,
-        encoderDelay: Long,
-        encoderPadding: Long,
+        delayFrames: Long,
+        paddingFrames: Long,
     ): ImportConverter {
         val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
@@ -195,7 +218,7 @@ class AudioImporter(private val context: Context) {
             AudioFormat.ENCODING_PCM_32BIT -> PcmEncoding.S32
             else -> throw ImportException(ImportError.UNSUPPORTED_FORMAT, "decoder PCM encoding")
         }
-        return ImportConverter.open(rate, channels, encoding, wavFile, peaksFile, encoderDelay, encoderPadding)
+        return ImportConverter.open(rate, channels, encoding, wavFile, peaksFile, delayFrames, paddingFrames)
     }
 
     private fun checkDurationAndSpace(durationUs: Long, wavFile: File) {
@@ -206,6 +229,14 @@ class AudioImporter(private val context: Context) {
                 throw ImportException(ImportError.NOT_ENOUGH_SPACE)
             }
         }
+    }
+
+    private fun readMp4Gapless(uri: Uri): Mp4GaplessInfo? = try {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            FileInputStream(pfd.fileDescriptor).channel.use { Mp4GaplessInfo.read(it) }
+        }
+    } catch (e: Exception) {
+        null // not seekable or not readable: import without gapless trimming
     }
 
     /** Free space including cached data the system can clear for us. */
@@ -245,7 +276,7 @@ class AudioImporter(private val context: Context) {
         const val TIMEOUT_US = 10_000L
 
         // MediaFormat.KEY_ENCODER_DELAY / KEY_ENCODER_PADDING are API 30 constants;
-        // extractors set these keys on older versions too.
+        // extractors and decoders use the same keys on older versions too.
         const val KEY_ENCODER_DELAY = "encoder-delay"
         const val KEY_ENCODER_PADDING = "encoder-padding"
     }

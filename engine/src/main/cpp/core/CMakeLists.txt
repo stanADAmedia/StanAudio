@@ -1,7 +1,10 @@
 add_library(stanaudio_core STATIC
     src/ImportConverter.cpp
+    src/MappedAsset.cpp
+    src/Mixer.cpp
     src/Mp3Encoder.cpp
     src/Peaks.cpp
+    src/Transport.cpp
     src/WavWriter.cpp)
 target_include_directories(stanaudio_core PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include)
 target_compile_features(stanaudio_core PUBLIC cxx_std_20)

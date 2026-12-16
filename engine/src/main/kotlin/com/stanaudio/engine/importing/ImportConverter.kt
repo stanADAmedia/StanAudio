@@ -9,7 +9,7 @@ import java.nio.ByteBuffer
  * Kotlin handle to the native converter: decoded PCM in, project-format WAV + peaks out.
  * Not thread-safe; use from one coroutine.
  */
-class ImportConverter private constructor(private var handle: Long) : Closeable {
+class ImportConverter private constructor(private var handle: Long, val frameBytes: Int) : Closeable {
 
     data class Result(val frames: Long, val lossless: Boolean)
 
@@ -71,7 +71,7 @@ class ImportConverter private constructor(private var handle: Long) : Closeable 
             dropEndFrames: Long = 0,
             maxOutputFrames: Long = ImportLimits.MAX_OUTPUT_FRAMES,
         ): ImportConverter {
-            val converter = ImportConverter(nativeCreate())
+            val converter = ImportConverter(nativeCreate(), channels * encoding.bytesPerSample)
             try {
                 converter.check(
                     nativeOpen(

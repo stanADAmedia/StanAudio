@@ -41,6 +41,31 @@ object ProjectEditor {
         return project.copy(tracks = tracks)
     }
 
+    fun setTrackGain(project: Project, trackId: String, gainDb: Double): Project =
+        updateTrack(project, trackId) {
+            it.copy(gainDb = gainDb.coerceIn(ProjectLimits.MIN_GAIN_DB, ProjectLimits.MAX_TRACK_GAIN_DB))
+        }
+
+    fun setTrackPan(project: Project, trackId: String, pan: Double): Project =
+        updateTrack(project, trackId) { it.copy(pan = pan.coerceIn(-1.0, 1.0)) }
+
+    fun setTrackMute(project: Project, trackId: String, mute: Boolean): Project =
+        updateTrack(project, trackId) { it.copy(mute = mute) }
+
+    fun setTrackSolo(project: Project, trackId: String, solo: Boolean): Project =
+        updateTrack(project, trackId) { it.copy(solo = solo) }
+
+    fun setMasterGain(project: Project, gainDb: Double): Project =
+        project.copy(masterGainDb = gainDb.coerceIn(ProjectLimits.MIN_GAIN_DB, ProjectLimits.MAX_TRACK_GAIN_DB))
+
+    private fun updateTrack(project: Project, trackId: String, transform: (Track) -> Track): Project {
+        val index = project.tracks.indexOfFirst { it.id == trackId }
+        if (index < 0) throw EditException("unknown track $trackId")
+        val tracks = project.tracks.toMutableList()
+        tracks[index] = transform(tracks[index])
+        return project.copy(tracks = tracks)
+    }
+
     /** End of the last clip on the project, in frames (0 for an empty project). */
     fun lengthFrames(project: Project): Long =
         project.tracks.maxOfOrNull { track -> track.clips.maxOfOrNull { it.endFrame } ?: 0L } ?: 0L
