@@ -1,38 +1,76 @@
 package com.stanaudio.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
-import com.stanaudio.app.ui.HomeScreen
+import androidx.compose.runtime.getValue
+import androidx.core.content.IntentCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.stanaudio.app.editor.EditorScreen
+import com.stanaudio.app.editor.EditorViewModel
 import com.stanaudio.app.ui.editorLayoutFor
 import com.stanaudio.app.ui.theme.StanAudioTheme
-import com.stanaudio.engine.NativeEngine
 
 class MainActivity : ComponentActivity() {
+
+    private val viewModel: EditorViewModel by viewModels()
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val engineInfo = NativeEngine.versionInfo
+        if (savedInstanceState == null) handleShareIntent(intent)
         setContent {
             val windowSize = calculateWindowSizeClass(this)
+            val project by viewModel.project.collectAsStateWithLifecycle()
+            val selectedTrack by viewModel.selectedTrackId.collectAsStateWithLifecycle()
+            val peaks by viewModel.peaks.collectAsStateWithLifecycle()
+            val jobs by viewModel.imports.jobs.collectAsStateWithLifecycle()
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                viewModel.importUris(uris)
+            }
             StanAudioTheme {
-                HomeScreen(
+                EditorScreen(
+                    project = project,
+                    selectedTrackId = selectedTrack,
+                    peaks = peaks,
+                    jobs = jobs,
                     layout = editorLayoutFor(windowSize.widthSizeClass),
-                    engineInfo = engineInfo,
-                    onStartTone = NativeEngine::startTestTone,
-                    onStopTone = NativeEngine::stop,
+                    onImport = { picker.launch(AUDIO_MIME_TYPES) },
+                    onAddTrack = viewModel::addTrack,
+                    onSelectTrack = viewModel::selectTrack,
+                    onCancelImport = viewModel::cancelImport,
                 )
             }
         }
     }
 
-    override fun onStop() {
-        super.onStop()
-        if (!isChangingConfigurations) NativeEngine.stop()
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    /** "Share" and "Open with" from other apps (FR-I3). */
+    private fun handleShareIntent(intent: Intent?) {
+        val uris: List<Uri> = when (intent?.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE ->
+                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else -> emptyList()
+        }
+        viewModel.importUris(uris)
+    }
+
+    private companion object {
+        val AUDIO_MIME_TYPES = arrayOf("audio/*")
     }
 }

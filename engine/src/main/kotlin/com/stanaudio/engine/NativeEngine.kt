@@ -6,7 +6,7 @@ package com.stanaudio.engine
  */
 object NativeEngine {
     init {
-        System.loadLibrary("stanaudio")
+        NativeLibrary.ensureLoaded()
     }
 
     /** Versions of the bundled native libraries, e.g. "Oboe 1.11.2 · LAME 3.100". */
