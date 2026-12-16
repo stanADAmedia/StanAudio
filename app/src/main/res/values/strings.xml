@@ -8,7 +8,6 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="empty_project_hint">Import MP3, WAV or M4A files to start</string>
-    <string name="track_lane_description">%1$s, clips: %2$d</string>
     <string name="import_queued">Waiting…</string>
     <string name="import_error_unsupported">Unsupported file format</string>
     <string name="import_error_corrupt">The file is damaged and cannot be read</string>
@@ -26,4 +25,19 @@
     <string name="master">Master</string>
     <string name="master_volume">Master volume</string>
     <string name="playback_error">Could not open the audio output</string>
+    <string name="action_split">Split</string>
+    <string name="action_duplicate">Duplicate</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_reset_fades">Reset fades</string>
+    <string name="action_snap">Snap</string>
+    <string name="volume">Volume</string>
+    <string name="pan">Pan</string>
+    <string name="clip_volume">Clip volume</string>
+    <string name="fade_in">Fade in</string>
+    <string name="fade_out">Fade out</string>
+    <string name="curve_linear">Lin</string>
+    <string name="curve_log">Log</string>
+    <string name="curve_s">S</string>
+    <string name="select_clip_hint">Tap a clip to edit it. Long-press a clip to move it.</string>
+    <string name="timeline_description">Timeline. Tracks: %1$d, clips: %2$d</string>
 </resources>

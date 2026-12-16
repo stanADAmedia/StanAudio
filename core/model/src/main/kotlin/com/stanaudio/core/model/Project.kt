@@ -14,6 +14,9 @@ object ProjectLimits {
     const val MIN_GAIN_DB = -96.0
     const val MAX_TRACK_GAIN_DB = 6.0 // FR-T4, FR-T6
     const val MAX_CLIP_GAIN_DB = 12.0 // FR-E10c
+
+    /** FR-E10a: a clip is at least 10 ms long. */
+    const val MIN_CLIP_FRAMES = SAMPLE_RATE / 100L
 }
 
 /** Root of `project.json` (TRD 6.2). All positions and lengths are in frames at [sampleRate]. */

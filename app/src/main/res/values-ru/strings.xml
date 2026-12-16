@@ -7,7 +7,6 @@
     <string name="action_cancel">Отмена</string>
     <string name="action_dismiss">Закрыть</string>
     <string name="empty_project_hint">Импортируйте файлы MP3, WAV или M4A, чтобы начать</string>
-    <string name="track_lane_description">%1$s, клипов: %2$d</string>
     <string name="import_queued">Ожидание…</string>
     <string name="import_error_unsupported">Неподдерживаемый формат файла</string>
     <string name="import_error_corrupt">Файл повреждён и не может быть прочитан</string>
@@ -25,4 +24,19 @@
     <string name="master">Мастер</string>
     <string name="master_volume">Мастер-громкость</string>
     <string name="playback_error">Не удалось открыть аудиовыход</string>
+    <string name="action_split">Разрезать</string>
+    <string name="action_duplicate">Дублировать</string>
+    <string name="action_delete">Удалить</string>
+    <string name="action_reset_fades">Сбросить фейды</string>
+    <string name="action_snap">Привязка</string>
+    <string name="volume">Громкость</string>
+    <string name="pan">Панорама</string>
+    <string name="clip_volume">Громкость клипа</string>
+    <string name="fade_in">Нарастание</string>
+    <string name="fade_out">Затухание</string>
+    <string name="curve_linear">Лин.</string>
+    <string name="curve_log">Лог.</string>
+    <string name="curve_s">S</string>
+    <string name="select_clip_hint">Нажмите на клип, чтобы изменить его. Удерживайте клип, чтобы переместить.</string>
+    <string name="timeline_description">Таймлайн: дорожек %1$d, клипов %2$d</string>
 </resources>
