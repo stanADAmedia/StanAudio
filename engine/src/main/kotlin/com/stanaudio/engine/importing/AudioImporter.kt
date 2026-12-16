@@ -101,8 +101,8 @@ class AudioImporter(private val context: Context) {
             val mime = inputFormat.getString(MediaFormat.KEY_MIME)!!
             val durationUs = inputFormat.longOrDefault(MediaFormat.KEY_DURATION, -1)
             checkDurationAndSpace(durationUs, wavFile)
-            val encoderDelay = inputFormat.intOrDefault(KEY_ENCODER_DELAY, 0).toLong()
-            val encoderPadding = inputFormat.intOrDefault(KEY_ENCODER_PADDING, 0).toLong()
+            // Gapless playback: Android's decoders already drop the encoder delay and padding that the
+            // extractor reports (seen on API 26 and 35), so the converter must not trim them again.
 
             codec = try {
                 MediaCodec.createDecoderByType(mime).apply {
@@ -135,14 +135,14 @@ class AudioImporter(private val context: Context) {
                 when {
                     out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         if (converter == null) {
-                            converter = openConverter(codec.outputFormat, wavFile, peaksFile, encoderDelay, encoderPadding)
+                            converter = openConverter(codec.outputFormat, wavFile, peaksFile)
                         }
                     }
                     out >= 0 -> {
                         val buffer = codec.getOutputBuffer(out)
                         if (info.size > 0 && buffer != null) {
                             val conv = converter
-                                ?: openConverter(codec.outputFormat, wavFile, peaksFile, encoderDelay, encoderPadding)
+                                ?: openConverter(codec.outputFormat, wavFile, peaksFile)
                                     .also { converter = it }
                             conv.write(buffer, info.offset, info.size)
                             if (durationUs > 0) onProgress((info.presentationTimeUs.toFloat() / durationUs).coerceIn(0f, 1f))
@@ -182,8 +182,6 @@ class AudioImporter(private val context: Context) {
         format: MediaFormat,
         wavFile: File,
         peaksFile: File,
-        encoderDelay: Long,
-        encoderPadding: Long,
     ): ImportConverter {
         val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
@@ -195,7 +193,7 @@ class AudioImporter(private val context: Context) {
             AudioFormat.ENCODING_PCM_32BIT -> PcmEncoding.S32
             else -> throw ImportException(ImportError.UNSUPPORTED_FORMAT, "decoder PCM encoding")
         }
-        return ImportConverter.open(rate, channels, encoding, wavFile, peaksFile, encoderDelay, encoderPadding)
+        return ImportConverter.open(rate, channels, encoding, wavFile, peaksFile)
     }
 
     private fun checkDurationAndSpace(durationUs: Long, wavFile: File) {
@@ -243,10 +241,5 @@ class AudioImporter(private val context: Context) {
     private companion object {
         const val BUFFER_BYTES = 64 * 1024
         const val TIMEOUT_US = 10_000L
-
-        // MediaFormat.KEY_ENCODER_DELAY / KEY_ENCODER_PADDING are API 30 constants;
-        // extractors set these keys on older versions too.
-        const val KEY_ENCODER_DELAY = "encoder-delay"
-        const val KEY_ENCODER_PADDING = "encoder-padding"
     }
 }

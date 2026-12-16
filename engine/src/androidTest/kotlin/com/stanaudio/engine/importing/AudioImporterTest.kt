@@ -117,10 +117,11 @@ class AudioImporterTest {
 
     @Test
     fun mp3AndAacAreDecoded() {
-        // Lossy codecs: allow for decoders that do not report encoder delay/padding (≈ 50 ms).
-        importOk("mp3_cbr128_44k_stereo.mp3", 1.0, 2400, 1200)
-        importOk("mp3_vbr_22k_mono.mp3", 1.0, 2400, 1200)
-        importOk("aac_lc_48k_stereo.m4a", 1.0, 2400, 1200)
+        // Gapless: the encoder delay and padding must be removed exactly once (fixtures are exactly 1 s;
+        // ffmpeg decodes them to 44100 / 22050 / 48000 samples). A few ms of slack for resampling.
+        importOk("mp3_cbr128_44k_stereo.mp3", 1.0, 64, 1200)
+        importOk("mp3_vbr_22k_mono.mp3", 1.0, 64, 1200)
+        importOk("aac_lc_48k_stereo.m4a", 1.0, 64, 1200)
     }
 
     @Test
