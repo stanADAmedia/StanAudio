@@ -27,10 +27,11 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -40,12 +41,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stanaudio.app.ui.theme.Inter
+import com.stanaudio.app.ui.theme.Stan
+import com.stanaudio.app.ui.theme.StanColors
 import com.stanaudio.core.model.Clip
 import com.stanaudio.core.model.FadeCurve
 import com.stanaudio.core.model.Project
@@ -56,28 +61,15 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-/** Timeline lane colours, one per track slot (TRD 7.3). */
-val TrackColors = listOf(
-    Color(0xFF4FC3F7),
-    Color(0xFFFFB74D),
-    Color(0xFF81C784),
-    Color(0xFFE57373),
-    Color(0xFFBA68C8),
-)
-
-private val SnapColor = Color(0xFFFFEB3B)
-
-/** Clips whose audio file is missing (TRD 10). */
-private val MissingColor = Color(0xFF757575)
-
 /**
  * The editing timeline (TRD 4.4): ruler + one lane per track, clips with waveforms and fades.
  *
- * Gestures (one finger):
+ * One finger:
  *  - tap ruler/empty lane: move the playhead; tap a clip: select it
- *  - swipe: scroll (with fling); long press on a clip (~0.4 s, with vibration) then move: drag the clip
- *    in time and between tracks; on the selected clip, its edge/fade handles drag straight away
- * Two fingers: pinch to zoom, move to scroll.
+ *  - drag across lanes: select a region (time × touched tracks); drag on the ruler: scrub the playhead
+ *  - long press on a clip (~0.4 s, with vibration), then move: drag the clip in time and between tracks
+ *  - on the selected clip, its edge/fade handles drag straight away
+ * Two fingers: move to scroll (with fling), pinch to zoom.
  */
 @Composable
 fun Timeline(
@@ -87,6 +79,7 @@ fun Timeline(
     playing: Boolean,
     selectedTrackId: String?,
     selectedClipId: String?,
+    region: TimeRegion?,
     snapEnabled: Boolean,
     missingAssetIds: Set<String>,
     laneHeight: Dp,
@@ -100,7 +93,7 @@ fun Timeline(
     val haptics = LocalHapticFeedback.current
     val textMeasurer = rememberTextMeasurer()
     val scope = rememberCoroutineScope()
-    val surface = androidx.compose.material3.MaterialTheme.colorScheme
+    val colors = Stan.colors
 
     controller.project = project
     controller.selectedClipId = selectedClipId
@@ -111,6 +104,7 @@ fun Timeline(
         controller.lanes = LaneLayout(rulerHeight.toPx(), laneHeight.toPx(), project.tracks.size.coerceAtLeast(1))
         controller.snapThresholdPx = 12.dp.toPx()
         controller.gridSpacingPx = 48.dp.toPx()
+        controller.edgePx = 40.dp.toPx()
     }
     val handlePx = with(density) { 24.dp.toPx() }
     val current by rememberUpdatedState(controller)
@@ -118,7 +112,6 @@ fun Timeline(
     LaunchedEffect(playhead, playing) { if (playing) controller.follow(playhead) }
 
     // Auto-scroll while a dragged finger rests near an edge (FR-E5).
-    controller.edgePx = with(density) { 40.dp.toPx() }
     LaunchedEffect(controller.nearEdge) {
         val speed = with(density) { 12.dp.toPx() }
         while (controller.nearEdge) {
@@ -128,6 +121,7 @@ fun Timeline(
     }
 
     val fling = remember { arrayOfNulls<Job>(1) }
+    val snapHaptic = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
     Canvas(
         modifier
             .clipToBounds()
@@ -149,20 +143,19 @@ fun Timeline(
                     if (hit.clip != null && hit.part != null && hit.part != ClipPart.BODY) {
                         down.consume()
                         c.beginDrag(hit.clip, hit.part, down.position)
-                        trackDrag(down, c) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                        trackClipDrag(down, c, snapHaptic)
                         return@awaitEachGesture
                     }
 
-                    // Otherwise wait: tap, scroll, pinch or long press.
-                    val velocity = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+                    // Otherwise decide: tap, one-finger drag, two fingers or long press.
                     var moved = false
                     var lifted = false
-                    var pinch = false
+                    var twoFingers = false
                     val decided = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                         while (true) {
                             val event = awaitPointerEvent()
                             if (event.changes.count { it.pressed } >= 2) {
-                                pinch = true
+                                twoFingers = true
                                 return@withTimeoutOrNull
                             }
                             val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull
@@ -177,10 +170,8 @@ fun Timeline(
                         }
                     }
                     when {
-                        pinch -> pinchZoom(c)
-                        lifted -> onTap(hit, p, v, down.position.x, c.actions)
-                        moved -> {
-                            val vx = scroll(down, c, velocity)
+                        twoFingers -> {
+                            val vx = twoFingerScrollZoom(c)
                             if (vx != 0f) {
                                 fling[0] = scope.launch {
                                     var last = 0f
@@ -191,13 +182,19 @@ fun Timeline(
                                 }
                             }
                         }
+                        lifted -> onTap(hit, p, v, down.position.x, c.actions)
+                        moved && hit.inRuler -> scrub(down, c)
+                        moved -> {
+                            c.beginRegion(down.position)
+                            trackRegion(down, c, snapHaptic)
+                        }
                         decided == null && hit.clip != null -> { // long press on a clip: pick it up
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             c.actions.selectClip(hit.clip.id)
                             c.beginDrag(hit.clip, ClipPart.BODY, down.position)
-                            trackDrag(down, c) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                            trackClipDrag(down, c, snapHaptic)
                         }
-                        else -> Unit
+                        else -> waitUntilUp() // long press on an empty place: nothing
                     }
                 }
             },
@@ -205,47 +202,46 @@ fun Timeline(
         val v = controller.viewport ?: return@Canvas
         val shown = controller.preview?.project ?: project
         val lanes = controller.lanes
-        drawLanes(shown, lanes, selectedTrackId, surface.surface, surface.surfaceVariant)
-        drawGrid(v, lanes, surface.onSurface.copy(alpha = 0.07f), with(density) { 48.dp.toPx() })
-        val nameStyle = TextStyle(color = Color.White, fontSize = 11.sp)
+        drawLanes(shown, lanes, selectedTrackId, colors)
+        drawGrid(v, lanes, colors.hairline.copy(alpha = 0.6f), with(density) { 48.dp.toPx() })
+        val nameStyle = TextStyle(color = colors.waveformInk, fontSize = 11.sp, fontFamily = Inter, fontWeight = FontWeight.Bold)
         val anySolo = shown.tracks.any { it.solo }
         shown.tracks.forEachIndexed { index, track ->
             val top = lanes.top(index)
-            // Tracks that are not heard (muted, or not soloed while another is) are drawn dimmed.
+            // Tracks that are not heard (muted, or not soloed while another is) are drawn faded.
             val audible = !track.mute && (!anySolo || track.solo)
-            val base = TrackColors[index % TrackColors.size]
-            val color = if (audible) base else base.copy(alpha = 0.35f).compositeOver(surface.surface)
+            val tint = colors.trackTints[index % colors.trackTints.size]
             clipRect(0f, top, size.width, top + lanes.laneHeight) {
                 for (clip in track.clips.sortedBy { it.zOrder }) {
                     val name = shown.assets.firstOrNull { it.id == clip.assetId }?.originalName.orEmpty()
                     val missing = clip.assetId in missingAssetIds
                     drawClip(
-                        clip, if (missing) "⚠ $name" else name, if (missing) MissingColor else color, v, top, lanes.laneHeight,
-                        if (missing) null else peaks[clip.assetId], clip.id == selectedClipId, textMeasurer, nameStyle,
+                        clip = clip,
+                        name = if (missing) "⚠ $name" else name,
+                        tint = if (missing) colors.hairline else tint,
+                        faded = !audible,
+                        v = v, top = top, height = lanes.laneHeight,
+                        peaks = if (missing) null else peaks[clip.assetId],
+                        selected = clip.id == selectedClipId,
+                        colors = colors, measurer = textMeasurer, nameStyle = nameStyle,
                     )
                 }
             }
         }
-        drawRuler(v, lanes.rulerHeight, textMeasurer, surface.surfaceVariant, surface.onSurfaceVariant, with(density) { 80.dp.toPx() })
-        controller.preview?.snapFrame?.let { snap ->
+        (controller.regionPreview ?: region)?.let { drawRegion(it, shown, v, lanes, colors) }
+        drawRuler(v, lanes.rulerHeight, textMeasurer, colors, with(density) { 80.dp.toPx() })
+        (controller.preview?.snapFrame ?: controller.regionSnapFrame)?.let { snap ->
             val x = v.xOf(snap)
-            drawLine(SnapColor, Offset(x, 0f), Offset(x, size.height), 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
+            drawLine(colors.action, Offset(x, 0f), Offset(x, size.height), 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
         }
-        val px = v.xOf(playhead)
-        drawLine(Color.White, Offset(px, 0f), Offset(px, lanes.top(shown.tracks.size)), 2f)
-        val tri = Path().apply {
-            moveTo(px - 10f, 0f); lineTo(px + 10f, 0f); lineTo(px, lanes.rulerHeight * 0.6f); close()
-        }
-        drawPath(tri, Color.White)
+        drawPlayhead(v.xOf(playhead), lanes.top(shown.tracks.size), lanes.rulerHeight, playing, colors)
     }
 }
 
-/** Follows the finger until it lifts; commits the drag (or cancels it if the gesture is cancelled). */
-private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.trackDrag(
-    down: PointerInputChange,
-    controller: TimelineController,
-    onSnap: () -> Unit,
-) {
+// --- Gestures -------------------------------------------------------------------------------------
+
+/** Follows the finger until it lifts; commits the drag (or drops it if the gesture is cancelled). */
+private suspend fun AwaitPointerEventScope.trackClipDrag(down: PointerInputChange, controller: TimelineController, onSnap: () -> Unit) {
     var pointer = down.id
     var committed = false
     try {
@@ -262,47 +258,77 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.tra
             if (controller.update(change.position) != null) onSnap()
         }
     } finally {
-        if (!committed) controller.endDrag(commit = false) // gesture cancelled: drop the preview
+        if (!committed) controller.endDrag(commit = false)
     }
 }
 
-/** One-finger horizontal scroll; returns the release velocity (px/s) for a fling. */
-private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.scroll(
-    down: PointerInputChange,
-    controller: TimelineController,
-    velocity: VelocityTracker,
-): Float {
-    while (true) {
-        val event = awaitPointerEvent()
-        if (event.changes.count { it.pressed } >= 2) {
-            pinchZoom(controller)
-            return 0f
+private suspend fun AwaitPointerEventScope.trackRegion(down: PointerInputChange, controller: TimelineController, onSnap: () -> Unit) {
+    var committed = false
+    try {
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id }
+            if (change == null || !change.pressed) {
+                committed = true
+                controller.endRegion(commit = true)
+                return
+            }
+            change.consume()
+            if (controller.updateRegion(change.position) != null) onSnap()
         }
-        val change = event.changes.firstOrNull { it.id == down.id } ?: return 0f
-        if (!change.pressed) return velocity.calculateVelocity().x
-        velocity.addPosition(change.uptimeMillis, change.position)
-        controller.scrollBy(-change.positionChange().x)
-        change.consume()
+    } finally {
+        if (!committed) controller.endRegion(commit = false)
     }
 }
 
-/** Two-finger pinch zoom and pan (FR-E8). */
-private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.pinchZoom(controller: TimelineController) {
+/** Dragging along the ruler moves the playhead. */
+private suspend fun AwaitPointerEventScope.scrub(down: PointerInputChange, controller: TimelineController) {
     while (true) {
         val event = awaitPointerEvent()
-        if (event.changes.count { it.pressed } < 2) return
+        val change = event.changes.firstOrNull { it.id == down.id } ?: return
+        if (!change.pressed) return
+        change.consume()
+        val v = controller.viewport ?: return
+        controller.actions.seek(v.frameAt(change.position.x).coerceAtLeast(0))
+    }
+}
+
+/** Two fingers: pan to scroll, pinch to zoom (FR-E8). Returns the release velocity (px/s) for a fling. */
+private suspend fun AwaitPointerEventScope.twoFingerScrollZoom(controller: TimelineController): Float {
+    val velocity = VelocityTracker()
+    var velocityX = 0f
+    while (true) {
+        val event = awaitPointerEvent()
+        val pressed = event.changes.count { it.pressed }
+        if (pressed < 2) {
+            velocityX = velocity.calculateVelocity().x
+            break
+        }
         val zoom = event.calculateZoom()
         val pan = event.calculatePan()
         val centroid = event.calculateCentroid(useCurrent = true)
         if (zoom != 1f) controller.zoom(centroid.x, zoom)
         if (pan.x != 0f) controller.scrollBy(-pan.x)
+        velocity.addPosition(event.changes.first().uptimeMillis, centroid)
         event.changes.forEach { it.consume() }
+    }
+    waitUntilUp()
+    return velocityX
+}
+
+/** Swallows events until every finger has lifted. */
+private suspend fun AwaitPointerEventScope.waitUntilUp() {
+    while (true) {
+        val event = awaitPointerEvent()
+        event.changes.forEach { it.consume() }
+        if (event.changes.none { it.pressed }) return
     }
 }
 
 private fun onTap(hit: Hit, project: Project, v: TimelineViewport, x: Float, actions: TimelineActions) {
     val lane = hit.lane
     if (lane != null) project.tracks.getOrNull(lane)?.let { actions.selectTrack(it.id) }
+    actions.selectRegion(null)
     if (hit.clip != null) {
         actions.selectClip(hit.clip.id)
     } else {
@@ -311,22 +337,19 @@ private fun onTap(hit: Hit, project: Project, v: TimelineViewport, x: Float, act
     }
 }
 
-// --- Drawing ------------------------------------------------------------------------------------
+// --- Drawing --------------------------------------------------------------------------------------
 
-private fun DrawScope.drawLanes(project: Project, lanes: LaneLayout, selectedTrackId: String?, base: Color, alt: Color) {
+private fun DrawScope.drawLanes(project: Project, lanes: LaneLayout, selectedTrackId: String?, colors: StanColors) {
     project.tracks.forEachIndexed { i, track ->
-        val color = when {
-            track.id == selectedTrackId -> TrackColors[i % TrackColors.size].copy(alpha = 0.10f).compositeOver(base)
-            i % 2 == 0 -> base
-            else -> alt.copy(alpha = 0.35f).compositeOver(base)
+        val top = lanes.top(i)
+        val color = if (track.id == selectedTrackId) {
+            lerp(colors.canvas, colors.trackTints[i % colors.trackTints.size], 0.22f)
+        } else {
+            colors.canvas
         }
-        drawRect(color, Offset(0f, lanes.top(i)), Size(size.width, lanes.laneHeight))
+        drawRect(color, Offset(0f, top), Size(size.width, lanes.laneHeight))
+        drawLine(colors.hairline, Offset(0f, top + lanes.laneHeight), Offset(size.width, top + lanes.laneHeight), 1f)
     }
-}
-
-private fun Color.compositeOver(background: Color): Color {
-    val a = alpha
-    return Color(red * a + background.red * (1 - a), green * a + background.green * (1 - a), blue * a + background.blue * (1 - a), 1f)
 }
 
 private fun DrawScope.drawGrid(v: TimelineViewport, lanes: LaneLayout, color: Color, spacingPx: Float) {
@@ -340,41 +363,62 @@ private fun DrawScope.drawGrid(v: TimelineViewport, lanes: LaneLayout, color: Co
     }
 }
 
-private fun DrawScope.drawRuler(
-    v: TimelineViewport,
-    height: Float,
-    measurer: TextMeasurer,
-    background: Color,
-    foreground: Color,
-    labelSpacingPx: Float,
-) {
-    drawRect(background, size = Size(size.width, height))
+private fun DrawScope.drawRuler(v: TimelineViewport, height: Float, measurer: TextMeasurer, colors: StanColors, labelSpacingPx: Float) {
+    drawRect(colors.canvas, size = Size(size.width, height))
+    drawLine(colors.hairline, Offset(0f, height), Offset(size.width, height), 1f)
     val step = TimelineScale.stepFrames(v.framesPerPx, labelSpacingPx)
     val minor = step / 5
-    val style = TextStyle(color = foreground, fontSize = 10.sp)
+    val style = TextStyle(color = colors.muted, fontSize = 10.sp, fontFamily = Inter)
     var f = (v.scrollFrames / minor).toLong() * minor
     val end = v.scrollFrames + v.visibleFrames
     while (f <= end) {
         val x = v.xOf(f)
         val major = f % step == 0L
-        drawLine(foreground.copy(alpha = if (major) 0.8f else 0.35f), Offset(x, height * (if (major) 0.45f else 0.75f)), Offset(x, height), 1f)
-        if (major) {
-            val text = measurer.measure(TimelineScale.label(f, step), style)
-            drawText(text, topLeft = Offset(x + 3f, 1f))
-        }
+        drawLine(colors.muted.copy(alpha = if (major) 0.9f else 0.4f), Offset(x, height * (if (major) 0.5f else 0.78f)), Offset(x, height), 1f)
+        if (major) drawText(measurer.measure(TimelineScale.label(f, step), style), topLeft = Offset(x + 3f, 2f))
         f += minor
     }
+}
+
+/** Playhead: ink while stopped; the head turns lime while sound is playing. */
+private fun DrawScope.drawPlayhead(x: Float, bottom: Float, rulerHeight: Float, playing: Boolean, colors: StanColors) {
+    drawLine(colors.ink, Offset(x, 0f), Offset(x, bottom), 2f)
+    val head = Path().apply { moveTo(x - 9f, 0f); lineTo(x + 9f, 0f); lineTo(x, rulerHeight * 0.6f); close() }
+    drawPath(head, if (playing) colors.audio else colors.ink)
+    if (playing) drawPath(head, colors.ink, style = Stroke(1.5f))
+}
+
+private fun DrawScope.drawRegion(region: TimeRegion, project: Project, v: TimelineViewport, lanes: LaneLayout, colors: StanColors) {
+    val left = v.xOf(region.start)
+    val right = v.xOf(region.end)
+    project.tracks.forEachIndexed { i, track ->
+        if (track.id !in region.trackIds) return@forEachIndexed
+        val top = lanes.top(i)
+        drawRect(colors.ink.copy(alpha = 0.10f), Offset(left, top), Size(right - left, lanes.laneHeight))
+    }
+    val lanesIn = project.tracks.indices.filter { project.tracks[it].id in region.trackIds }
+    if (lanesIn.isEmpty()) return
+    val top = lanes.top(lanesIn.first())
+    val bottom = lanes.top(lanesIn.last()) + lanes.laneHeight
+    drawRect(
+        colors.ink, Offset(left, top), Size(right - left, bottom - top),
+        style = Stroke(2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
+    )
+    // Mark the selected time on the ruler too.
+    drawRect(colors.ink.copy(alpha = 0.18f), Offset(left, 0f), Size(right - left, lanes.rulerHeight))
 }
 
 private fun DrawScope.drawClip(
     clip: Clip,
     name: String,
-    color: Color,
+    tint: Color,
+    faded: Boolean,
     v: TimelineViewport,
     top: Float,
     height: Float,
     peaks: Peaks?,
     selected: Boolean,
+    colors: StanColors,
     measurer: TextMeasurer,
     nameStyle: TextStyle,
 ) {
@@ -382,17 +426,22 @@ private fun DrawScope.drawClip(
     val right = v.xOf(clip.endFrame)
     if (right < 0 || left > size.width) return
     val width = max(right - left, 2f)
-    val inset = 2f
+    val inset = 3f
     val body = Size(width, height - 2 * inset)
     val origin = Offset(left, top + inset)
-    drawRoundRect(color.copy(alpha = 0.28f), origin, body, CornerRadius(8f))
+    val radius = CornerRadius(4.dp.toPx())
+    val fill = if (faded) lerp(colors.canvas, tint, 0.45f) else tint
+    val ink = colors.waveformInk.copy(alpha = if (faded) 0.35f else 1f)
+    drawRoundRect(fill, origin, body, radius)
 
-    // Waveform, scaled by the clip gain so louder clips look louder.
+    // Waveform in ink on the pastel panel, scaled by the clip gain so louder clips look louder.
     val gain = if (clip.gainDb <= -96) 0f else 10f.pow(clip.gainDb.toFloat() / 20f)
     if (peaks != null && gain > 0f) {
         val level = peaks.levelFor(v.framesPerPx)
-        val mid = top + height / 2
-        val scale = (height / 2 - inset) / 32768f * gain
+        val waveTop = top + inset + 18f // leave room for the name
+        val waveHeight = height - 2 * inset - 22f
+        val mid = waveTop + waveHeight / 2
+        val scale = (waveHeight / 2) / 32768f * gain
         val x0 = max(left, 0f)
         val x1 = min(left + width, size.width)
         var x = x0
@@ -407,43 +456,45 @@ private fun DrawScope.drawClip(
                 lo = min(lo, level.min(b).toInt())
                 hi = max(hi, level.max(b).toInt())
             }
-            val yTop = max(top + inset, mid - hi * scale)
-            val yBottom = min(top + height - inset, mid - lo * scale + 1f)
-            drawLine(color, Offset(x, yTop), Offset(x, yBottom), 1f)
+            val yTop = max(waveTop, mid - hi * scale)
+            val yBottom = min(waveTop + waveHeight, mid - lo * scale + 1f)
+            drawLine(ink, Offset(x, yTop), Offset(x, yBottom), 1f)
             x += 1f
         }
     }
 
-    drawFade(clip, v, top + inset, height - 2 * inset, fadeIn = true)
-    drawFade(clip, v, top + inset, height - 2 * inset, fadeIn = false)
+    drawFade(clip, v, top + inset, height - 2 * inset, fadeIn = true, colors)
+    drawFade(clip, v, top + inset, height - 2 * inset, fadeIn = false, colors)
 
     if (width > 40f) {
         val text = measurer.measure(
-            name, nameStyle, overflow = TextOverflow.Ellipsis, maxLines = 1,
+            name, nameStyle.copy(color = ink), overflow = TextOverflow.Ellipsis, maxLines = 1,
             constraints = Constraints(maxWidth = (width - 12f).toInt().coerceAtLeast(1)),
         )
         drawText(text, topLeft = Offset(max(left, 0f) + 6f, top + inset + 2f))
     }
 
-    drawRoundRect(
-        if (selected) Color.White else color, origin, body, CornerRadius(8f),
-        style = Stroke(if (selected) 4f else 1.5f),
-    )
     if (selected) {
-        // Trim handles on the edges, fade handles at the top (TRD FR-E10a, FR-E10d).
+        drawRoundRect(colors.ink, origin, body, radius, style = Stroke(3f))
+        // Trim handles on the edges, fade handles at the top (FR-E10a, FR-E10d): ink pills on white rings.
         val handleH = height * 0.4f
         val mid = top + height / 2
         for (x in listOf(left, left + width)) {
-            drawRoundRect(Color.White, Offset(x - 4f, mid - handleH / 2), Size(8f, handleH), CornerRadius(4f))
+            drawRoundRect(colors.card, Offset(x - 6f, mid - handleH / 2 - 2f), Size(12f, handleH + 4f), CornerRadius(6f))
+            drawRoundRect(colors.ink, Offset(x - 4f, mid - handleH / 2), Size(8f, handleH), CornerRadius(4f))
         }
         val fadeY = top + inset + 10f
-        drawCircle(Color.White, 9f, Offset(v.xOf(clip.startFrame + clip.fadeIn.lengthFrames), fadeY))
-        drawCircle(Color.White, 9f, Offset(v.xOf(clip.endFrame - clip.fadeOut.lengthFrames), fadeY))
+        for (fx in listOf(v.xOf(clip.startFrame + clip.fadeIn.lengthFrames), v.xOf(clip.endFrame - clip.fadeOut.lengthFrames))) {
+            drawCircle(colors.card, 11f, Offset(fx, fadeY))
+            drawCircle(colors.ink, 8f, Offset(fx, fadeY))
+        }
+    } else {
+        drawRoundRect(colors.waveformInk.copy(alpha = 0.18f), origin, body, radius, style = Stroke(1f))
     }
 }
 
-/** Darkens the faded part and draws the gain curve on top. */
-private fun DrawScope.drawFade(clip: Clip, v: TimelineViewport, top: Float, height: Float, fadeIn: Boolean) {
+/** Shades the faded part and draws the gain curve. */
+private fun DrawScope.drawFade(clip: Clip, v: TimelineViewport, top: Float, height: Float, fadeIn: Boolean, colors: StanColors) {
     val fade = if (fadeIn) clip.fadeIn else clip.fadeOut
     if (fade.lengthFrames <= 0) return
     val startX = v.xOf(if (fadeIn) clip.startFrame else clip.endFrame - fade.lengthFrames)
@@ -464,8 +515,8 @@ private fun DrawScope.drawFade(clip: Clip, v: TimelineViewport, top: Float, heig
     }
     shade.lineTo(endX, top)
     shade.close()
-    drawPath(shade, Color.Black.copy(alpha = 0.35f))
-    drawPath(curve, Color.White.copy(alpha = 0.9f), style = Stroke(2f))
+    drawPath(shade, colors.canvas.copy(alpha = 0.55f))
+    drawPath(curve, colors.waveformInk, style = Stroke(2f))
 }
 
 /** Same curves as the engine (stanaudio/Fades.h). */

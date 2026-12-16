@@ -1,5 +1,6 @@
 package com.stanaudio.app.editor
 
+import com.stanaudio.app.timeline.TimeRegion
 import com.stanaudio.app.timeline.TimelineActions
 import com.stanaudio.core.model.FadeCurve
 
@@ -12,6 +13,7 @@ interface EditorActions : TimelineActions {
     fun renameProject(name: String)
     fun renameTrack(trackId: String, name: String)
     fun deleteTrack(trackId: String)
+    fun deleteRegion()
     fun addTrack()
     fun cancelImport(jobId: String)
     fun setTrackGain(trackId: String, gainDb: Double)
@@ -41,6 +43,8 @@ class ViewModelEditorActions(private val vm: EditorViewModel, private val onImpo
     override fun renameProject(name: String) { vm.project.value?.let { vm.renameProject(it.id, name) } }
     override fun renameTrack(trackId: String, name: String) { vm.renameTrack(trackId, name) }
     override fun deleteTrack(trackId: String) = vm.deleteTrack(trackId)
+    override fun deleteRegion() = vm.deleteRegion()
+    override fun selectRegion(region: TimeRegion?) = vm.selectRegion(region)
     override fun addTrack() = vm.addTrack()
     override fun cancelImport(jobId: String) = vm.cancelImport(jobId)
     override fun setTrackGain(trackId: String, gainDb: Double) { vm.setTrackGain(trackId, gainDb) }

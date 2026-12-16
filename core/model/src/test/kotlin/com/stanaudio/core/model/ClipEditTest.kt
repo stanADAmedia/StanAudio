@@ -136,3 +136,62 @@ class ClipEditTest {
         assertEquals(FadeCurve.LOGARITHMIC, p.clip("d").fadeOut.curve)
     }
 }
+
+class DeleteRangeTest {
+    private val asset = Asset("a", "a.wav", "h", lengthFrames = 100_000, file = "assets/a.wav")
+    private fun clip(id: String, start: Long, length: Long, offset: Long = 0) =
+        Clip(id, "a", startFrame = start, sourceOffsetFrames = offset, lengthFrames = length,
+            fadeIn = Fade(100), fadeOut = Fade(200))
+
+    private val project = Project(
+        id = "p", name = "P", createdAt = "", updatedAt = "", assets = listOf(asset),
+        tracks = listOf(
+            Track("t1", "T1", clips = listOf(
+                clip("inside", 12_000, 3_000),
+                clip("left", 5_000, 7_000),    // 5 000…12 000: crosses the left edge (10 000)
+                clip("right", 18_000, 6_000),  // 18 000…24 000: crosses the right edge (20 000)
+                clip("outside", 30_000, 1_000),
+            )),
+            Track("t2", "T2", clips = listOf(clip("span", 0, 40_000, offset = 1_000))),
+            Track("t3", "T3", clips = listOf(clip("untouched", 0, 40_000))),
+        ),
+    )
+
+    private var ids = 0
+    private fun cut(tracks: Set<String>, from: Long = 10_000, to: Long = 20_000) =
+        ProjectEditor.deleteRange(project, tracks, from, to) { "new${++ids}" }
+
+    @Test
+    fun removesTrimsAndCuts() {
+        val p = cut(setOf("t1", "t2"))
+        val t1 = p.tracks[0].clips.associateBy { it.id }
+        assertEquals(setOf("left", "right", "outside"), t1.keys)
+        assertEquals(10_000L, t1["left"]!!.endFrame)
+        assertEquals(0L, t1["left"]!!.fadeOut.lengthFrames)
+        assertEquals(100L, t1["left"]!!.fadeIn.lengthFrames)
+        with(t1["right"]!!) {
+            assertEquals(20_000L, startFrame)
+            assertEquals(2_000L, sourceOffsetFrames) // audio stays in place
+            assertEquals(4_000L, lengthFrames)
+            assertEquals(0L, fadeIn.lengthFrames)
+            assertEquals(200L, fadeOut.lengthFrames)
+        }
+        val t2 = p.tracks[1].clips
+        assertEquals(listOf("span", "new1"), t2.map { it.id })
+        assertEquals(10_000L, t2[0].endFrame)
+        assertEquals(20_000L, t2[1].startFrame)
+        assertEquals(21_000L, t2[1].sourceOffsetFrames)
+        assertEquals(40_000L, t2[1].endFrame)
+        assertEquals(project.tracks[2], p.tracks[2]) // only the selected tracks change
+        assertTrue(ProjectValidator.isValid(p))
+    }
+
+    @Test
+    fun reversedRangeAndTinyLeftoversAndEmptyRange() {
+        assertEquals(cut(setOf("t1")).tracks[0], cut(setOf("t1"), 20_000, 10_000).tracks[0])
+        // Leaving 200 frames (< 10 ms) of "left" on the left: that piece disappears.
+        val p = ProjectEditor.deleteRange(project, setOf("t1"), 5_200, 20_000) { "x" }
+        assertTrue(p.tracks[0].clips.none { it.id == "left" })
+        assertEquals(project, ProjectEditor.deleteRange(project, setOf("t1"), 7_000, 7_000) { "x" })
+    }
+}

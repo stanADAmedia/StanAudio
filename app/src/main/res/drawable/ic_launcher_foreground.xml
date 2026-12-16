@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Five waveform bars: one per possible track. -->
+<!-- The "sun": a lime half circle rising over five waveform bars (one per possible track). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="@color/launcher_foreground"
-        android:pathData="M35,46h6v16h-6z M44,36h6v36h-6z M53,28h6v52h-6z M62,40h6v28h-6z M71,48h6v12h-6z" />
+    <path android:fillColor="@color/launcher_sun"
+        android:pathData="M30,56 A24,24 0 0,1 78,56 Z" />
+    <path android:fillColor="@color/launcher_ink"
+        android:pathData="M33,62h5v12h-5z M42,59h5v18h-5z M51,57h6v22h-6z M61,59h5v18h-5z M70,62h5v12h-5z" />
 </vector>

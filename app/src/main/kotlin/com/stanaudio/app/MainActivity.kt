@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
             val projects by viewModel.projects.collectAsStateWithLifecycle()
             val history by viewModel.history.collectAsStateWithLifecycle()
             val missing by viewModel.missingAssets.collectAsStateWithLifecycle()
+            val region by viewModel.region.collectAsStateWithLifecycle()
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
                 viewModel.importUris(uris)
             }
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
                 canUndo = history.first,
                 canRedo = history.second,
                 missingAssetIds = missing,
+                region = region,
             )
             val listActions = remember {
                 object : ProjectListActions {
