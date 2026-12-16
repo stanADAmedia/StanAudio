@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">StanAudio</string>
+    <string name="milestone">Milestone M0: project skeleton</string>
+    <string name="engine_label">Audio engine</string>
+    <string name="layout_label">Editor layout</string>
+    <string name="layout_compact">Compact (phone, portrait)</string>
+    <string name="layout_medium">Medium (phone, landscape)</string>
+    <string name="layout_expanded">Expanded (tablet)</string>
+    <string name="max_tracks">Tracks: up to %1$d · %2$d Hz · stereo</string>
+    <string name="test_tone_start">Play test tone</string>
+    <string name="test_tone_stop">Stop test tone</string>
+    <string name="test_tone_error">Could not open the audio output</string>
+</resources>

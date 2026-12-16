@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Five waveform bars: one per possible track. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="@color/launcher_foreground"
+        android:pathData="M35,46h6v16h-6z M44,36h6v36h-6z M53,28h6v52h-6z M62,40h6v28h-6z M71,48h6v12h-6z" />
+</vector>
