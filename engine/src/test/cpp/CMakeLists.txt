@@ -18,9 +18,10 @@ if(NOT GTest_FOUND)
 endif()
 
 add_subdirectory(${REPO_ROOT}/third_party/lame ${CMAKE_BINARY_DIR}/lame)
+add_subdirectory(${REPO_ROOT}/third_party/libsamplerate ${CMAKE_BINARY_DIR}/libsamplerate)
 add_subdirectory(${REPO_ROOT}/engine/src/main/cpp/core ${CMAKE_BINARY_DIR}/core)
 
-add_executable(engine_tests DspTest.cpp Mp3EncoderTest.cpp)
+add_executable(engine_tests DspTest.cpp ImportConverterTest.cpp Mp3EncoderTest.cpp)
 target_link_libraries(engine_tests PRIVATE stanaudio_core GTest::gtest_main)
 
 enable_testing()

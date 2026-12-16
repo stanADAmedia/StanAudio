@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">StanAudio</string>
-    <string name="milestone">Milestone M0: project skeleton</string>
-    <string name="engine_label">Audio engine</string>
-    <string name="layout_label">Editor layout</string>
-    <string name="layout_compact">Compact (phone, portrait)</string>
-    <string name="layout_medium">Medium (phone, landscape)</string>
-    <string name="layout_expanded">Expanded (tablet)</string>
-    <string name="max_tracks">Tracks: up to %1$d · %2$d Hz · stereo</string>
-    <string name="test_tone_start">Play test tone</string>
-    <string name="test_tone_stop">Stop test tone</string>
-    <string name="test_tone_error">Could not open the audio output</string>
+    <string name="default_project_name">Project %1$d</string>
+    <string name="track_name">Track %1$d</string>
+    <string name="action_import">Import</string>
+    <string name="action_add_track">Add track (%1$d of %2$d)</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="empty_project_hint">Import MP3, WAV or M4A files to start</string>
+    <string name="track_lane_description">%1$s, clips: %2$d</string>
+    <string name="import_queued">Waiting…</string>
+    <string name="import_error_unsupported">Unsupported file format</string>
+    <string name="import_error_corrupt">The file is damaged and cannot be read</string>
+    <string name="import_error_too_long">The file is longer than 60 minutes</string>
+    <string name="import_error_space">Not enough free space on the device</string>
+    <string name="import_error_io">Could not read the file</string>
 </resources>

@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="milestone">Этап M0: каркас проекта</string>
-    <string name="engine_label">Аудиодвижок</string>
-    <string name="layout_label">Раскладка редактора</string>
-    <string name="layout_compact">Compact (телефон, вертикально)</string>
-    <string name="layout_medium">Medium (телефон, горизонтально)</string>
-    <string name="layout_expanded">Expanded (планшет)</string>
-    <string name="max_tracks">Дорожек: до %1$d · %2$d Гц · стерео</string>
-    <string name="test_tone_start">Тестовый тон</string>
-    <string name="test_tone_stop">Остановить тон</string>
-    <string name="test_tone_error">Не удалось открыть аудиовыход</string>
+    <string name="default_project_name">Проект %1$d</string>
+    <string name="track_name">Дорожка %1$d</string>
+    <string name="action_import">Импорт</string>
+    <string name="action_add_track">Добавить дорожку (%1$d из %2$d)</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_dismiss">Закрыть</string>
+    <string name="empty_project_hint">Импортируйте файлы MP3, WAV или M4A, чтобы начать</string>
+    <string name="track_lane_description">%1$s, клипов: %2$d</string>
+    <string name="import_queued">Ожидание…</string>
+    <string name="import_error_unsupported">Неподдерживаемый формат файла</string>
+    <string name="import_error_corrupt">Файл повреждён и не может быть прочитан</string>
+    <string name="import_error_too_long">Файл длиннее 60 минут</string>
+    <string name="import_error_space">Недостаточно свободного места на устройстве</string>
+    <string name="import_error_io">Не удалось прочитать файл</string>
 </resources>

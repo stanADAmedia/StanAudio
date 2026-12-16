@@ -10,7 +10,7 @@
 | Этап | Статус |
 |---|---|
 | M0. Каркас: Gradle, Compose, NDK/CMake, Oboe, LAME, CI | ✅ |
-| M1. Импорт и конвертация | — |
+| M1. Импорт и конвертация | ✅ |
 | M2. Аудиодвижок | — |
 | M3. Таймлайн | — |
 | M4. Проекты | — |
@@ -26,7 +26,8 @@ engine/         Аудиодвижок: Kotlin-фасад + C++ (Oboe, LAME) ч�
   src/main/cpp/core/   Платформонезависимый C++ (DSP, MP3-кодировщик)
   src/main/cpp/jni/    Android-часть: вывод звука через Oboe, JNI
   src/test/cpp/        Тесты C++ (GoogleTest), запускаются на компьютере
-third_party/lame/  LAME 3.100 (только кодировщик), LGPL
+third_party/lame/            LAME 3.100 (только кодировщик), LGPL
+third_party/libsamplerate/   libsamplerate 0.2.2 (ресэмплер), BSD-2
 ```
 
 ## Сборка
@@ -59,7 +60,14 @@ adb install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
 cmake -S engine/src/test/cpp -B build-host -G Ninja && cmake --build build-host && ctest --test-dir build-host
 ```
 
+Тесты импорта MP3/WAV/M4A через MediaCodec (нужен эмулятор или телефон по USB):
+
+```bash
+./gradlew :engine:connectedDebugAndroidTest
+```
+
 ## Лицензии сторонних компонентов
 
 - [LAME](https://lame.sourceforge.io/) 3.100 — LGPL 2.0+ (`third_party/lame/COPYING`)
+- [libsamplerate](https://libsndfile.github.io/libsamplerate/) 0.2.2 — BSD-2-Clause (`third_party/libsamplerate/COPYING`)
 - [Oboe](https://github.com/google/oboe) — Apache 2.0
