@@ -10,10 +10,13 @@
 
 namespace stanaudio {
 
+/// Must match PlaybackClip.LONGS in Kotlin.
+inline constexpr size_t kLongsPerClip = 7;
+
 /**
  * Builds a Layout from the flat arrays PlaybackEngine.kt / Exporter.kt pass (assets not mapped yet):
  *   clipCounts[t] clips per track; per clip i:
- *   longs[5i..5i+4] = start, sourceOffset, length, fadeInFrames, fadeOutFrames
+ *   longs[7i..7i+6] = start, sourceOffset, length, fadeInFrames, fadeOutFrames, crossfadeIn, crossfadeOut
  *   floats[i] = clip gain dB; ints[2i..2i+1] = fade-in, fade-out curve; paths[i] = asset file
  */
 inline Layout parseLayout(JNIEnv* env, jintArray clipCounts, jlongArray longs, jfloatArray floats, jintArray ints,
@@ -22,10 +25,10 @@ inline Layout parseLayout(JNIEnv* env, jintArray clipCounts, jlongArray longs, j
     std::vector<jint> counts(static_cast<size_t>(trackCount));
     env->GetIntArrayRegion(clipCounts, 0, trackCount, counts.data());
     const jsize clipCount = env->GetArrayLength(floats);
-    std::vector<jlong> l(static_cast<size_t>(clipCount) * 5);
+    std::vector<jlong> l(static_cast<size_t>(clipCount) * kLongsPerClip);
     std::vector<jfloat> f(static_cast<size_t>(clipCount));
     std::vector<jint> n(static_cast<size_t>(clipCount) * 2);
-    env->GetLongArrayRegion(longs, 0, clipCount * 5, l.data());
+    env->GetLongArrayRegion(longs, 0, clipCount * kLongsPerClip, l.data());
     env->GetFloatArrayRegion(floats, 0, clipCount, f.data());
     env->GetIntArrayRegion(ints, 0, clipCount * 2, n.data());
 
@@ -35,11 +38,14 @@ inline Layout parseLayout(JNIEnv* env, jintArray clipCounts, jlongArray longs, j
         TrackLayout track;
         for (jint c = 0; c < count; ++c, ++i) {
             ClipLayout clip;
-            clip.start = l[5 * i];
-            clip.sourceOffset = l[5 * i + 1];
-            clip.length = l[5 * i + 2];
-            clip.fadeIn = l[5 * i + 3];
-            clip.fadeOut = l[5 * i + 4];
+            const jlong* v = l.data() + kLongsPerClip * i;
+            clip.start = v[0];
+            clip.sourceOffset = v[1];
+            clip.length = v[2];
+            clip.fadeIn = v[3];
+            clip.fadeOut = v[4];
+            clip.crossfadeIn = v[5];
+            clip.crossfadeOut = v[6];
             clip.gain = dbToGain(f[i]);
             clip.fadeInCurve = static_cast<FadeCurve>(n[2 * i]);
             clip.fadeOutCurve = static_cast<FadeCurve>(n[2 * i + 1]);

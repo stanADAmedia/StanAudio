@@ -212,6 +212,27 @@ TEST(Mixer, FadeCurvesAndClipGain) {
     EXPECT_NEAR(fadeGain(FadeCurve::SCurve, 0.25f), 0.5f - 0.5f * std::cos(3.14159265f / 4), 1e-6f);
 }
 
+TEST(Mixer, CrossfadeIsEqualPower) {
+    auto a = constant("xa.wav", 2000, 16384);
+    ClipLayout first = clip(a, 0);
+    ClipLayout second = clip(a, 1500);  // overlaps the first by 500 frames
+    first.crossfadeOut = 500;
+    second.crossfadeIn = 500;
+    Mixer m;
+    // Render each clip alone, then check sin² + cos² = 1 at every frame of the overlap.
+    const auto onlyFirst = render(m, layoutOf({{first}}), 0, 3500);
+    const auto onlySecond = render(m, layoutOf({{second}}), 0, 3500);
+    for (int f = 1500; f < 2000; ++f) {
+        const float g1 = onlyFirst[2 * f] / 0.5f, g2 = onlySecond[2 * f] / 0.5f;
+        ASSERT_NEAR(g1 * g1 + g2 * g2, 1.0f, 1e-5f) << f;
+    }
+    EXPECT_FLOAT_EQ(onlySecond[2 * 1500], 0.0f);  // the new clip starts silent
+    EXPECT_NEAR(onlyFirst[2 * 1500], 0.5f, 1e-6f); // the old one at full level
+    EXPECT_NEAR(onlyFirst[2 * 1999], 0.5f * std::sin(1.5707963f / 500), 1e-6f);
+    EXPECT_FLOAT_EQ(onlyFirst[2 * 1400], 0.5f);    // before the overlap: untouched
+    EXPECT_FLOAT_EQ(onlySecond[2 * 2100], 0.5f);   // after it: untouched
+}
+
 TEST(Mixer, MicroFadesOnlyOnCutEdges) {
     auto a = constant("micro.wav", 10000, 16384);
     Mixer m;

@@ -42,6 +42,17 @@ class EditorScreenshotTest {
     )
 
     @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun crossfadeAndRipple() {
+        // Bass clip c3 moved to 9 s overlaps c2 (2…10 s) by 1 s → crossfade; c2 selected with "All →".
+        val base = EditorFixtures.state("c2")
+        val p = com.stanaudio.core.model.ProjectEditor.moveClip(base.project!!, "c3", "t2", 9 * EditorFixtures.SR)
+        shoot(
+            "compact_crossfade_ripple", EditorLayout.COMPACT, "c2",
+            state = base.copy(project = p, rippleMode = com.stanaudio.core.model.RippleMode.ALL),
+        )
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun compactDark() = shoot("compact_dark", EditorLayout.COMPACT, selected = "c3", dark = true)
 
     @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi")
@@ -57,13 +68,16 @@ class EditorScreenshotTest {
         compose.onNodeWithText("Open").performClick()
         compose.onNodeWithText("Share").performClick()
 
-        compose.onNodeWithContentDescription("Export").performClick()
+        compose.onNode(androidx.compose.ui.test.hasText("Export") and androidx.compose.ui.test.hasClickAction()).performClick()
         compose.onNodeWithText("WAV").performClick()
         compose.onNodeWithText("More settings").performClick()
         compose.onNodeWithText("Mono").assertDoesNotExist() // labels are lower-case
         compose.onNodeWithText("mono").performClick()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/compact_export_dialog.png")
-        compose.onNode(androidx.compose.ui.test.hasText("Export") and androidx.compose.ui.test.hasClickAction()).performClick()
+        compose.onNode(
+            androidx.compose.ui.test.hasText("Export") and androidx.compose.ui.test.hasClickAction() and
+                androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog()),
+        ).performClick()
         org.junit.Assert.assertEquals(
             listOf(
                 "open Demo song.mp3",

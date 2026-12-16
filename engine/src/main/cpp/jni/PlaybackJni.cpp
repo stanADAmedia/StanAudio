@@ -28,13 +28,7 @@ Java_com_stanaudio_engine_playback_PlaybackEngine_nativeDestroy(JNIEnv*, jclass,
     delete engine(handle);
 }
 
-/**
- * clipCounts[t] clips per track; per clip i:
- *   longs[5i..5i+4]  = start, sourceOffset, length, fadeInFrames, fadeOutFrames
- *   floats[i]        = clip gain in dB
- *   ints[2i..2i+1]   = fade-in curve, fade-out curve
- *   paths[i]         = asset file path
- */
+/** Layout arrays: see LayoutJni.h. */
 JNIEXPORT void JNICALL
 Java_com_stanaudio_engine_playback_PlaybackEngine_nativeSetLayout(JNIEnv* env, jclass, jlong handle,
                                                                   jintArray clipCounts, jlongArray longs,

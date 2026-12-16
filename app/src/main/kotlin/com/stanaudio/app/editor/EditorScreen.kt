@@ -69,6 +69,11 @@ import com.stanaudio.app.ui.formatTime
 import com.stanaudio.core.model.Project
 import com.stanaudio.core.model.ProjectEditor
 import com.stanaudio.core.model.ProjectLimits
+import com.stanaudio.core.model.RippleMode
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.PaddingValues
 import com.stanaudio.engine.importing.ImportError
 import com.stanaudio.engine.peaks.Peaks
 import com.stanaudio.engine.playback.PlaybackEngine
@@ -89,6 +94,7 @@ data class EditorUiState(
     val missingAssetIds: Set<String> = emptySet(),
     val region: TimeRegion? = null,
     val export: ExportState = ExportState.Idle,
+    val rippleMode: RippleMode = RippleMode.CLIP,
 )
 
 private val RulerHeight = 28.dp
@@ -155,23 +161,31 @@ fun EditorScreen(state: EditorUiState, layout: EditorLayout, actions: EditorActi
             bottomBar = { TransportBar(state, project, actions, Modifier.navigationBarsPadding()) },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
+                EditToolbar(state, actions)
+                HorizontalDivider(color = Stan.colors.hairline)
                 Workspace(Modifier.weight(1f))
                 Status(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                HorizontalDivider(color = Stan.colors.hairline)
-                Surface(color = Stan.colors.card) {
-                    when {
-                        state.region != null -> RegionPanel(state.region, actions, Modifier.fillMaxWidth())
-                        selectedClip != null -> ClipPanel(selectedClip, clipName, state.canSplit, compact = true, actions = actions)
-                        else -> MasterStrip(project.masterGainDb, state.meters.getOrElse(PlaybackEngine.MASTER) { 0f }, actions)
+                if (state.region != null || selectedClip != null) {
+                    HorizontalDivider(color = Stan.colors.hairline)
+                    Surface(color = Stan.colors.card) {
+                        if (state.region != null) {
+                            RegionPanel(state.region, actions, Modifier.fillMaxWidth())
+                        } else if (selectedClip != null) {
+                            ClipPanel(selectedClip, clipName, state.canSplit, compact = true, actions = actions)
+                        }
                     }
                 }
                 ImportJobs(state.jobs, actions, Modifier.padding(horizontal = 8.dp))
                 OutputError(state.transport)
+                HorizontalDivider(color = Stan.colors.hairline)
+                MasterStrip(project.masterGainDb, state.meters.getOrElse(PlaybackEngine.MASTER) { 0f }, actions)
             }
         }
         EditorLayout.MEDIUM, EditorLayout.EXPANDED -> Surface(Modifier.fillMaxSize(), color = Stan.colors.canvas) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 TransportBar(state, project, actions, Modifier, showTitle = true, onRename = onRename, canExport = canExport, onExport = onExport)
+                HorizontalDivider(color = Stan.colors.hairline)
+                EditToolbar(state, actions)
                 HorizontalDivider(color = Stan.colors.hairline)
                 Row(Modifier.weight(1f)) {
                     Workspace(Modifier.weight(1f).fillMaxHeight())
@@ -184,10 +198,6 @@ fun EditorScreen(state: EditorUiState, layout: EditorLayout, actions: EditorActi
                             .verticalScroll(rememberScrollState()),
                     ) {
                         Status(Modifier.padding(8.dp))
-                        if (layout == EditorLayout.EXPANDED || (selectedClip == null && state.region == null)) {
-                            MasterStrip(project.masterGainDb, state.meters.getOrElse(PlaybackEngine.MASTER) { 0f }, actions)
-                            HorizontalDivider(color = Stan.colors.hairline)
-                        }
                         when {
                             state.region != null -> RegionPanel(state.region, actions)
                             selectedClip != null -> ClipPanel(selectedClip, clipName, state.canSplit, compact = false, actions = actions)
@@ -197,8 +207,53 @@ fun EditorScreen(state: EditorUiState, layout: EditorLayout, actions: EditorActi
                         OutputError(state.transport)
                     }
                 }
+                HorizontalDivider(color = Stan.colors.hairline)
+                MasterStrip(project.masterGainDb, state.meters.getOrElse(PlaybackEngine.MASTER) { 0f }, actions)
             }
         }
+    }
+}
+
+/**
+ * Editing tools in one row: magnet (snapping), "сцепка" (what moves along with a clip) and import.
+ */
+@Composable
+private fun EditToolbar(state: EditorUiState, actions: EditorActions) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(Stan.colors.canvas)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        SnapToggle(state.snapEnabled, actions)
+        Text(stringResource(R.string.ripple_label), style = MaterialTheme.typography.labelMedium, color = Stan.colors.muted)
+        RippleMode.entries.forEach { mode ->
+            PillToggle(
+                text = stringResource(
+                    when (mode) {
+                        RippleMode.CLIP -> R.string.ripple_clip
+                        RippleMode.TRACK -> R.string.ripple_track
+                        RippleMode.ALL -> R.string.ripple_all
+                    },
+                ),
+                checked = state.rippleMode == mode,
+                onClick = { actions.setRippleMode(mode) },
+                height = 32.dp,
+                role = androidx.compose.ui.semantics.Role.RadioButton,
+                description = stringResource(
+                    when (mode) {
+                        RippleMode.CLIP -> R.string.ripple_clip_description
+                        RippleMode.TRACK -> R.string.ripple_track_description
+                        RippleMode.ALL -> R.string.ripple_all_description
+                    },
+                ),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        GhostButton(stringResource(R.string.action_import), actions::import)
     }
 }
 
@@ -230,6 +285,7 @@ private fun TimelineWorkspace(
                 region = state.region,
                 snapEnabled = state.snapEnabled,
                 missingAssetIds = state.missingAssetIds,
+                rippleMode = state.rippleMode,
                 laneHeight = laneHeight,
                 rulerHeight = RulerHeight,
                 actions = actions,
@@ -315,9 +371,7 @@ private fun CompactTopBar(
         title = { ProjectTitle(title, onRename) },
         actions = {
             UndoRedo(state, actions)
-            SnapToggle(state.snapEnabled, actions)
-            IconButton(onClick = actions::import) { Icon(TransportIcons.Import, stringResource(R.string.action_import)) }
-            IconButton(onClick = onExport, enabled = canExport) { Icon(TransportIcons.Export, stringResource(R.string.action_export)) }
+            ExportButton(canExport, onExport, Modifier.padding(end = 8.dp))
         },
     )
 }
@@ -337,6 +391,22 @@ private fun ProjectTitle(title: String, onRename: () -> Unit, modifier: Modifier
         style = MaterialTheme.typography.titleMedium,
         modifier = modifier.clickable(onClickLabel = stringResource(R.string.action_rename), onClick = onRename),
     )
+}
+
+/** Mixdown to a WAV/MP3 file (TRD 4.6): a labelled button, so it is easy to find. */
+@Composable
+private fun ExportButton(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(40.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Stan.colors.action, contentColor = Stan.colors.onAction),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+    ) {
+        Icon(TransportIcons.Export, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.action_export), style = MaterialTheme.typography.labelLarge)
+    }
 }
 
 /** Undo / redo (FR-P5). */
@@ -408,22 +478,24 @@ private fun TransportBar(
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
             )
             if (showTitle) {
-                SnapToggle(state.snapEnabled, actions)
-                IconButton(onClick = actions::import) { Icon(TransportIcons.Import, stringResource(R.string.action_import)) }
-                IconButton(onClick = onExport, enabled = canExport) { Icon(TransportIcons.Export, stringResource(R.string.action_export)) }
+                Spacer(Modifier.width(8.dp))
+                ExportButton(canExport, onExport)
             }
         }
     }
 }
 
+/** Master volume and level in one row along the bottom (always visible). */
 @Composable
 private fun MasterStrip(gainDb: Double, meter: Float, actions: EditorActions) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.master), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            LevelMeter(meter, Modifier.width(120.dp).height(6.dp))
-        }
-        GainSlider(gainDb, stringResource(R.string.master_volume), actions::setMasterGain, Modifier.fillMaxWidth())
+    Row(
+        Modifier.fillMaxWidth().background(Stan.colors.card).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.master), style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.width(12.dp))
+        GainSlider(gainDb, stringResource(R.string.master_volume), actions::setMasterGain, Modifier.weight(1f))
+        LevelMeter(meter, Modifier.width(64.dp).height(6.dp))
     }
 }
 

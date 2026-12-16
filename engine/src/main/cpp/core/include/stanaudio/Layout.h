@@ -20,6 +20,9 @@ struct ClipLayout {
     int64_t fadeOut = 0;
     FadeCurve fadeInCurve = FadeCurve::SCurve;
     FadeCurve fadeOutCurve = FadeCurve::SCurve;
+    /// Automatic equal-power crossfades with overlapping clips on the same track.
+    int64_t crossfadeIn = 0;
+    int64_t crossfadeOut = 0;
     bool microFadeIn = false;   // start was cut or trimmed
     bool microFadeOut = false;  // end was cut or trimmed
 

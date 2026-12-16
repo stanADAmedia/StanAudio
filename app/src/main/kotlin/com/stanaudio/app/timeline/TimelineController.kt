@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import com.stanaudio.core.model.Clip
 import com.stanaudio.core.model.Project
 import com.stanaudio.core.model.ProjectEditor
+import com.stanaudio.core.model.RippleMode
 
 /** A selected stretch of time on some tracks (one-finger drag on the timeline). */
 data class TimeRegion(val fromFrame: Long, val toFrame: Long, val trackIds: Set<String>) {
@@ -59,6 +60,7 @@ class TimelineController {
     var selectedClipId: String? = null
     var cursorFrame: Long = 0
     var snapEnabled: Boolean = true
+    var rippleMode: RippleMode = RippleMode.CLIP
     var lanes: LaneLayout = LaneLayout(0f, 1f, 1)
     var snapThresholdPx: Float = 32f
     var gridSpacingPx: Float = 96f
@@ -153,7 +155,7 @@ class TimelineController {
                     val snapped = (start + snap.delta).coerceAtLeast(0)
                     val track = p.tracks[lanes.nearestLane(position.y).coerceIn(0, p.tracks.lastIndex)]
                     d.commit = { actions.moveClip(c.id, track.id, snapped) }
-                    ProjectEditor.moveClip(p, c.id, track.id, snapped) to snap.snappedTo
+                    ProjectEditor.moveClip(p, c.id, track.id, snapped, rippleMode) to snap.snappedTo
                 }
                 ClipPart.TRIM_START -> {
                     val snap = Snapper.snap(longArrayOf(frame), targets, grid.takeIf { snapEnabled }, threshold)

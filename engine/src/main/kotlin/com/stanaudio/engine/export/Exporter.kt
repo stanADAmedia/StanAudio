@@ -59,12 +59,7 @@ object Exporter {
         val clips = tracks.flatten()
         val result = nativeExport(
             IntArray(tracks.size) { tracks[it].size },
-            LongArray(clips.size * 5).also { a ->
-                clips.forEachIndexed { i, c ->
-                    a[5 * i] = c.startFrame; a[5 * i + 1] = c.sourceOffsetFrames; a[5 * i + 2] = c.lengthFrames
-                    a[5 * i + 3] = c.fadeInFrames; a[5 * i + 4] = c.fadeOutFrames
-                }
-            },
+            LongArray(clips.size * PlaybackClip.LONGS).also { a -> clips.forEachIndexed { i, c -> c.writeLongs(a, i) } },
             FloatArray(clips.size) { clips[it].gainDb },
             IntArray(clips.size * 2) { if (it % 2 == 0) clips[it / 2].fadeInCurve else clips[it / 2].fadeOutCurve },
             clips.map { it.assetPath }.toTypedArray(),

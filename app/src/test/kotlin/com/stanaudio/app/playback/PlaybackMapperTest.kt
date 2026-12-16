@@ -48,6 +48,22 @@ class PlaybackMapperTest {
     }
 
     @Test
+    fun overlappingClipsGetCrossfades() {
+        val p = project.copy(
+            tracks = listOf(
+                Track("t", "T", clips = listOf(
+                    Clip("a", "a", startFrame = 0, lengthFrames = 100),
+                    Clip("b", "a", startFrame = 70, lengthFrames = 100, zOrder = 1),
+                )),
+            ),
+        )
+        val (a, b) = PlaybackMapper.layout(p, store)[0]
+        assertEquals(30L, a.crossfadeOutFrames)
+        assertEquals(0L, a.crossfadeInFrames)
+        assertEquals(30L, b.crossfadeInFrames)
+    }
+
+    @Test
     fun mapsTrackParams() {
         val params = PlaybackMapper.trackParams(project)
         assertEquals(-3f, params[0].gainDb)
