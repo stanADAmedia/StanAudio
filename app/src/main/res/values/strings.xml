@@ -101,4 +101,14 @@
     <string name="export_error_empty">The project is empty: there is nothing to export.</string>
     <string name="export_error_permission">No permission to save to Music. Use “Save as…”.</string>
     <string name="export_error_io">Could not write the file.</string>
+    <string name="a11y_playhead_back">Playhead 1 second back</string>
+    <string name="a11y_playhead_forward">Playhead 1 second forward</string>
+    <string name="a11y_clip_earlier">Move clip 1 second earlier</string>
+    <string name="a11y_clip_later">Move clip 1 second later</string>
+    <string name="a11y_clip_to_track">Move clip to %1$s</string>
+    <string name="a11y_clip_to_playhead">Move clip to the playhead</string>
+    <string name="a11y_select_clip">Select %1$s on %2$s at %3$s</string>
+    <string name="unit_kbps">kbps</string>
+    <string name="unit_khz">kHz</string>
+    <string name="unit_float">float</string>
 </resources>

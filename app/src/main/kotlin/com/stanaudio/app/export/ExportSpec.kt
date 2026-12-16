@@ -43,22 +43,29 @@ object ExportSpec {
 
     fun fileName(projectName: String, settings: ExportSettings) = "${baseName(projectName)}.${extension(settings)}"
 
+    /** Localised unit labels for [summary]. */
+    data class Units(val stereo: String, val mono: String, val kbps: String = "kbps", val khz: String = "kHz", val float: String = "float")
+
+    fun rateLabel(rate: Int, units: Units) = (if (rate == 48_000) "48" else "44.1") + " " + units.khz
+
     /** One line describing the chosen settings, e.g. "MP3 · 320 kbps · 44.1 kHz · stereo". */
-    fun summary(settings: ExportSettings, stereo: String, mono: String): String = buildList {
+    fun summary(settings: ExportSettings, stereo: String, mono: String): String = summary(settings, Units(stereo, mono))
+
+    fun summary(settings: ExportSettings, units: Units): String = buildList {
         if (settings.format == ModelFormat.WAV) {
             add("WAV")
             add(
                 when (settings.wavBitDepth) {
                     WavBitDepth.PCM_16 -> "16-bit"
                     WavBitDepth.PCM_24 -> "24-bit"
-                    WavBitDepth.FLOAT_32 -> "32-bit float"
+                    WavBitDepth.FLOAT_32 -> "32-bit ${units.float}"
                 },
             )
         } else {
             add("MP3")
-            add(if (settings.mp3Mode == Mp3Mode.VBR) "VBR V${settings.mp3VbrQuality}" else "${settings.mp3Bitrate} kbps")
+            add(if (settings.mp3Mode == Mp3Mode.VBR) "VBR V${settings.mp3VbrQuality}" else "${settings.mp3Bitrate} ${units.kbps}")
         }
-        add(if (settings.sampleRate == 48_000) "48 kHz" else "44.1 kHz")
-        add(if (settings.channels == 1) mono else stereo)
+        add(rateLabel(settings.sampleRate, units))
+        add(if (settings.channels == 1) units.mono else units.stereo)
     }.joinToString(" · ")
 }

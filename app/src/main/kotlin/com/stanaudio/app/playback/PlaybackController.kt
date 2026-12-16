@@ -49,6 +49,7 @@ class PlaybackController(
     private var lastParams: List<TrackParams> = emptyList()
     private var lastMaster: Float? = null
     private var poller: Job? = null
+    private var idleRelease: Job? = null
 
     /** Pushes what changed in [project] to the engine. Gains/pan/mute/solo do not rebuild the layout. */
     fun sync(project: Project) {
@@ -76,6 +77,7 @@ class PlaybackController(
     fun play() {
         if (_state.value.playing) return
         if (!focus.acquire()) return
+        idleRelease?.cancel()
         if (!engine.play()) {
             focus.release()
             _state.value = _state.value.copy(outputError = true)
@@ -122,6 +124,13 @@ class PlaybackController(
     private fun stopped() {
         poller?.cancel()
         poller = null
+        // Battery: an open output stream keeps the audio hardware awake. Close it after a while paused;
+        // play() reopens it (about 50–100 ms).
+        idleRelease?.cancel()
+        idleRelease = scope.launch {
+            delay(IDLE_RELEASE_MS)
+            if (!_state.value.playing) engine.releaseOutput()
+        }
         focus.release()
         meterSmoothing.reset()
         _meters.value = FloatArray(PlaybackEngine.MAX_TRACKS + 1)
@@ -146,6 +155,7 @@ class PlaybackController(
 
     private companion object {
         const val FRAME_MS = 16L
+        const val IDLE_RELEASE_MS = 30_000L
         val SILENT = TrackParams(gainDb = -96f, pan = 0f, mute = true, solo = false)
     }
 }

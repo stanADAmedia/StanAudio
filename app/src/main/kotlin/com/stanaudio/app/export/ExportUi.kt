@@ -56,6 +56,13 @@ fun ExportDialog(
 ) {
     var advanced by rememberSaveable { mutableStateOf(false) }
     val colors = Stan.colors
+    val units = ExportSpec.Units(
+        stereo = stringResource(R.string.stereo),
+        mono = stringResource(R.string.mono),
+        kbps = stringResource(R.string.unit_kbps),
+        khz = stringResource(R.string.unit_khz),
+        float = stringResource(R.string.unit_float),
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.card,
@@ -73,7 +80,7 @@ fun ExportDialog(
                 PillChoice(listOf(ExportFormat.MP3 to "MP3", ExportFormat.WAV to "WAV"), settings.format, { onChange(settings.copy(format = it)) })
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    ExportSpec.summary(settings, stringResource(R.string.stereo), stringResource(R.string.mono)),
+                    ExportSpec.summary(settings, units),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.muted,
                 )
@@ -82,12 +89,12 @@ fun ExportDialog(
                 }
                 if (advanced) {
                     Setting(stringResource(R.string.export_rate)) {
-                        PillChoice(listOf(44_100 to "44.1 kHz", 48_000 to "48 kHz"), settings.sampleRate, { onChange(settings.copy(sampleRate = it)) })
+                        PillChoice(ExportSettings.SAMPLE_RATES.map { it to ExportSpec.rateLabel(it, units) }, settings.sampleRate, { onChange(settings.copy(sampleRate = it)) })
                     }
                     if (settings.format == ExportFormat.WAV) {
                         Setting(stringResource(R.string.export_bit_depth)) {
                             PillChoice(
-                                listOf(WavBitDepth.PCM_16 to "16-bit", WavBitDepth.PCM_24 to "24-bit", WavBitDepth.FLOAT_32 to "32 float"),
+                                listOf(WavBitDepth.PCM_16 to "16-bit", WavBitDepth.PCM_24 to "24-bit", WavBitDepth.FLOAT_32 to "32 ${units.float}"),
                                 settings.wavBitDepth, { onChange(settings.copy(wavBitDepth = it)) },
                             )
                         }
